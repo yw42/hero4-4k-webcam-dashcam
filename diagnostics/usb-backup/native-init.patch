@@ -1,0 +1,40 @@
+--- gp_api.c
++++ gp_api.c
+@@ -36,34 +36,9 @@
+ 
+ int gp_init_interface(libusb_device_handle *dev)
+ {
+-	int ret;
+-	ret = libusb_reset_device(dev);
+-
+-	if (ret) {
+-		printf("Could not reset device: %d\n", ret);
+-		return ret;
+-	}
+-
+-	ret = libusb_set_configuration(dev, 0);
+-
+-	if (ret)
+-		printf("Could not set device configuration: %d. Continuing anyway.\n", ret);
+-
+-/*	
+-	// I don't think we need this but "it seems like a good idea"
+-	ret = libusb_set_interface_alt_setting(dev, 0, 0);
+-	if (ret) {
+-		printf("Set interface alt ret = %d. Continuing anyway.\n", ret);
+-	}
+-
+-	// I don't think we need this but "it seems like a good idea"...
+-	ret = libusb_claim_interface(dev, 0);
+-	if (ret) {
+-		printf("Claim interface ret = %d. Continuing anyway.\n", ret);
+-	}
+-*/
+-
+-	return 0;
++    /* Native transport already validated the descriptor. Do not request reset
++       or configuration caching: the ROM config descriptor times out on this Mac. */
++    return dev ? 0 : -1;
+ }
+ 
+ uint32_t gp_read_reg(libusb_device_handle *dev, uint32_t addr)

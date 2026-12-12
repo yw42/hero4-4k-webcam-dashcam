@@ -1,0 +1,70 @@
+{
+  "zip_sha256": "e61ef955257ec7aa290170fe9e8f7ba274ffdb07a3d750496782c4e0dd944f79",
+  "members": {
+    "camera_firmware.bin": "f1be2cce699691cd1cd7754cad51b82fdb0c99c036a913bc11024454ec5e29c1",
+    "camera_loaders.bin": "d98d52b11e3730a66be64880ebc9207a04ad23f2f139e4db307b263225bc6566",
+    "hd4_update.txt": "8954f40fd968a0bde7956061760ad561222b42fb76dca986e928c529f4c5cb85"
+  },
+  "sections": [
+    {
+      "index": 0,
+      "hdr": 224,
+      "start": 480,
+      "length": 6819840,
+      "crc": 3615311623,
+      "version": 65536,
+      "date": 132123137,
+      "addr": 79691776,
+      "flags": 0,
+      "sha256": "c763f4aded2566e6cf1fbe8e7f5dd115fd865908d7a92f1d4a358af34d45129c"
+    },
+    {
+      "index": 1,
+      "hdr": 6820320,
+      "start": 6820576,
+      "length": 14944368,
+      "crc": 472658404,
+      "version": 65536,
+      "date": 132123137,
+      "addr": 53477376,
+      "flags": 0,
+      "sha256": "286ae8ec77bc8a515a2797a3bcc544b6dfe749169f0430801e5e46d8035471be"
+    },
+    {
+      "index": 2,
+      "hdr": 21764944,
+      "start": 21765200,
+      "length": 11395072,
+      "crc": 2045485356,
+      "version": 65536,
+      "date": 132123137,
+      "addr": 62914560,
+      "flags": 1,
+      "sha256": "19ac9b401c3514bf6534855967204427b0a38a26d40aac9dfe9d377197701131"
+    },
+    {
+      "index": 3,
+      "hdr": 33160272,
+      "start": 33160528,
+      "length": 5069048,
+      "crc": 254008809,
+      "version": 65536,
+      "date": 132123137,
+      "addr": 5275648,
+      "flags": 0,
+      "sha256": "b71f521481579e8cff84ea4efbe6ec665cd65c430d6457dfe1e3548cc6b0c8f6"
+    },
+    {
+      "index": 4,
+      "hdr": 38229576,
+      "start": 38229832,
+      "length": 28966912,
+      "crc": 3835952544,
+      "version": 65536,
+      "date": 132123137,
+      "addr": 4096,
+      "flags": 0,
+      "sha256": "050d9c0b066cd4dd164ce1dfd8b303bbc435e1eaa5c759808c22ab0ec1521196"
+    }
+  ]
+}

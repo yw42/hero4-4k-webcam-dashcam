@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GoPro HERO4 Black 逆向改造：免驱 4K USB 摄像头 &amp; 通电自动行车记录仪</title>
+  <meta name="description" content="对 2014 年 GoPro HERO4 Black（HD4.02 v05.00.00）的底层逆向与统一双模式固件改造：支持零写卡 4K30 免驱 UVC 摄像头与通电自动 5 分钟循环行车记录仪，同时完整保留 TF 卡刷机与回滚能力。">
+  <style>
+    :root {
+      --bg: #f6f5f0;
+      --surface: #ffffff;
+      --surface-alt: #eeece4;
+      --ink: #141517;
+      --ink-secondary: #4e535c;
+      --ink-muted: #727780;
+      --border: rgba(20, 21, 23, 0.11);
+      --border-strong: rgba(20, 21, 23, 0.22);
+      --accent: #c92a2a;
+      --accent-soft: rgba(201, 42, 42, 0.08);
+      --ok: #1b6e42;
+      --ok-soft: rgba(27, 110, 66, 0.09);
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --radius: 8px;
+      --max-w: 1040px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+    }
+
+    a {
+      color: var(--ink);
+      text-decoration-color: var(--border-strong);
+      text-underline-offset: 3px;
+    }
+    a:hover { color: var(--accent); text-decoration-color: var(--accent); }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .container {
+      max-width: var(--max-w);
+      margin-inline: auto;
+      padding-inline: 24px;
+    }
+
+    /* Header */
+    header {
+      border-block-end: 1px solid var(--border);
+      padding-block: 16px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .rec-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex: none;
+    }
+
+    .meta-strip {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 0.8125rem;
+      color: var(--ink-muted);
+    }
+
+    /* Hero */
+    .hero {
+      padding-block: 56px 48px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+      gap: 40px;
+      align-items: center;
+      border-block-end: 1px solid var(--border);
+    }
+
+    @media (max-width: 820px) {
+      .hero {
+        grid-template-columns: 1fr;
+        padding-block: 36px 32px;
+        gap: 28px;
+      }
+    }
+
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+      margin: 0 0 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h1 {
+      font-size: clamp(1.85rem, 3.6vw, 2.75rem);
+      font-weight: 600;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin: 0 0 16px;
+    }
+
+    .lead {
+      font-size: 1.0625rem;
+      color: var(--ink-secondary);
+      margin: 0 0 28px;
+      max-width: 56ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-size: 0.9375rem;
+      font-weight: 500;
+      text-decoration: none;
+      border: 1px solid var(--border-strong);
+      cursor: pointer;
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .btn-primary {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+    .btn-primary:hover {
+      background: #2b2e33;
+      color: #ffffff;
+    }
+    .btn:hover:not(.btn-primary) {
+      border-color: var(--ink);
+      color: var(--ink);
+    }
+
+    /* Hero Device Frame */
+    .device-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .device-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-block-start: 14px;
+      padding-block-start: 12px;
+      border-block-start: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+    }
+
+    .device-toggle {
+      display: inline-flex;
+      background: var(--surface-alt);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .device-toggle button {
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .device-toggle button[aria-pressed="true"] {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    /* Key metrics strip */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      padding-block: 32px;
+      border-block-end: 1px solid var(--border);
+    }
+
+    @media (max-width: 760px) {
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .metric {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+
+    .metric-val {
+      font-family: var(--mono);
+      font-size: 1.375rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+      color: var(--ink);
+    }
+
+    .metric-label {
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+      margin-block-start: 6px;
+    }
+
+    /* Sections */
+    section {
+      padding-block: 48px;
+      border-block-end: 1px solid var(--border);
+    }
+
+    h2 {
+      font-size: 1.375rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      margin: 0 0 8px;
+    }
+
+    .section-desc {
+      color: var(--ink-secondary);
+      margin: 0 0 24px;
+      max-width: 66ch;
+    }
+
+    /* Accessible Tabs (following modern-web-guidance tabs guide) */
+    .tabs {
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .tablist {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      border-block-end: 1px solid var(--border);
+      margin-block-end: 20px;
+      scroll-snap-type: inline proximity;
+    }
+
+    .tablist button[role="tab"] {
+      position: relative;
+      flex: none;
+      scroll-snap-align: start;
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 12px 16px;
+      font-family: var(--sans);
+      font-size: 0.9375rem;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+    }
+
+    .tablist button[role="tab"]:hover {
+      color: var(--ink);
+    }
+
+    .tablist button[role="tab"][aria-selected="true"] {
+      color: var(--ink);
+    }
+
+    .tablist button[role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--accent);
+    }
+
+    .tab-panels {
+      display: grid;
+    }
+
+    /* Never put padding/border/bg on [role="tabpanel"] directly (hidden="until-found") */
+    .tab-panels > [role="tabpanel"] {
+      grid-area: 1 / 1;
+    }
+
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    @media (max-width: 760px) {
+      .panel-card { grid-template-columns: 1fr; padding: 20px; }
+    }
+
+    .panel-card h3 {
+      font-size: 1.125rem;
+      font-weight: 600;
+      margin: 0 0 10px;
+    }
+
+    .panel-card p {
+      margin: 0 0 14px;
+      color: var(--ink-secondary);
+    }
+
+    .check-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .check-list li {
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1fr);
+      gap: 10px;
+      align-items: baseline;
+      font-size: 0.9375rem;
+    }
+
+    .check-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+      justify-self: center;
+      transform: translateY(-2px);
+    }
+
+    .spec-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 0.8125rem;
+    }
+
+    .spec-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding-block: 8px;
+      border-block-end: 1px solid var(--border);
+    }
+    .spec-row:last-child { border-block-end: 0; padding-block-end: 0; }
+    .spec-row:first-child { padding-block-start: 0; }
+    .spec-k { color: var(--ink-muted); }
+    .spec-v { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* Architecture diagram */
+    .diagram-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      overflow-x: auto;
+    }
+
+    .diagram-box svg {
+      display: block;
+      width: 100%;
+      min-width: 680px;
+      height: auto;
+    }
+
+    /* Engineering breakthroughs grid */
+    .story-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 720px) {
+      .story-grid { grid-template-columns: 1fr; }
+    }
+
+    .story-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+    }
+
+    .story-num {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+      margin-block-end: 6px;
+    }
+
+    .story-card h3 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin: 0 0 8px;
+    }
+
+    .story-card p {
+      font-size: 0.9rem;
+      color: var(--ink-secondary);
+      margin: 0;
+    }
+
+    /* Responsive Table (following modern-web-guidance responsive-table guide) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(560px, 80vh);
+      container-type: inline-size;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.875rem;
+      --label-1: "验证项目";
+      --label-2: "测试环境";
+      --label-3: "实测结果";
+      --label-4: "状态";
+    }
+
+    caption {
+      text-align: left;
+      padding: 14px 18px;
+      font-family: var(--mono);
+      font-size: 0.8125rem;
+      color: var(--ink-muted);
+      border-block-end: 1px solid var(--border);
+    }
+
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+    }
+
+    thead th {
+      background: var(--surface-alt);
+      color: var(--ink-secondary);
+      font-weight: 500;
+      text-align: left;
+      padding: 12px 18px;
+      border-block-end: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody th, tbody td {
+      padding: 12px 18px;
+      border-block-end: 1px solid var(--border);
+      vertical-align: top;
+      text-align: left;
+    }
+
+    tbody tr:last-child th,
+    tbody tr:last-child td {
+      border-block-end: 0;
+    }
+
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      background: var(--surface);
+      font-weight: 500;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .mono-cell {
+      font-family: var(--mono);
+      font-size: 0.8125rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 500;
+      background: var(--ok-soft);
+      color: var(--ok);
+      white-space: nowrap;
+    }
+
+    .status-limit {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    @container (width < 620px) {
+      table, thead, tbody, tr, th, td {
+        display: block;
+      }
+
+      thead {
+        display: none;
+      }
+
+      tbody tr {
+        margin: 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+
+      tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--surface-alt);
+        border-block-end: 1px solid var(--border);
+      }
+
+      tbody td {
+        border-block-end: 1px solid var(--border);
+      }
+
+      tbody td:nth-child(2)::before {
+        content: var(--label-2) ": ";
+        font-weight: 500;
+        color: var(--ink-muted);
+      }
+      tbody td:nth-child(3)::before {
+        content: var(--label-3) ": ";
+        font-weight: 500;
+        color: var(--ink-muted);
+      }
+      tbody td:nth-child(4)::before {
+        content: var(--label-4) ": ";
+        font-weight: 500;
+        color: var(--ink-muted);
+      }
+    }
+
+    /* Quick start */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 760px) {
+      .steps-grid { grid-template-columns: 1fr; }
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .step-card code {
+      font-family: var(--mono);
+      font-size: 0.8125rem;
+      background: var(--surface-alt);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    /* Footer */
+    footer {
+      padding-block: 32px 48px;
+      color: var(--ink-muted);
+      font-size: 0.875rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.875em;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container topbar">
+      <div class="brand">
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span>gopro4black-rea · HD4.02 v05.00.00</span>
+      </div>
+      <div class="meta-strip">
+        <span>Ambarella A9 RTOS + Linux 3.8</span>
+        <span>GPL-2.0</span>
+        <span>实机全项验收 · 2026-12-12</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero -->
+    <div class="hero">
+      <div>
+        <p class="eyebrow">
+          <span>老硬件复活工程</span>
+          <span>·</span>
+          <span>2014 GoPro HERO4 Black</span>
+        </p>
+        <h1>把十年前的 HERO4 Black，改成免驱 4K USB 摄像头与自动行车记录仪</h1>
+        <p class="lead">
+          通过逆向 Ambarella A9 双核固件（RTOS + Linux 3.8），将原生 4K30 主编码器直接经内存 TS 路由到自研 UVC Bulk 驱动。一根 USB 线即可在 Windows 11 与 OBS 免驱输出原生 4K 画面，全程零写卡；改一行 TF 卡配置即可切换为通电自动录制的 5 分钟循环行车记录仪，且不破坏原厂拍照与 TF 卡刷机能力。
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#modes">查看双模式详解</a>
+          <a class="btn" href="#benchmarks">实机测试数据</a>
+        </div>
+      </div>
+
+      <!-- Interactive Hardware Front-Panel Visual -->
+      <div class="device-card">
+        <svg id="hero4-svg" viewBox="0 0 360 250" width="360" height="250" role="img" aria-label="GoPro HERO4 Black 机身正面状态示意">
+          <!-- Body -->
+          <rect x="20" y="18" width="320" height="214" rx="18" fill="#23262b" stroke="#141517" stroke-width="2"/>
+          <rect x="28" y="26" width="304" height="198" rx="12" fill="#2d3138"/>
+          <!-- Matte front texture strip -->
+          <rect x="38" y="36" width="124" height="178" rx="8" fill="#24272d" stroke="rgba(255,255,255,0.06)"/>
+          <!-- Monochrome LCD -->
+          <rect x="48" y="48" width="104" height="82" rx="4" fill="#b7c2b0" stroke="#15171a" stroke-width="2"/>
+          <text id="lcd-top" x="56" y="68" font-family="ui-monospace, monospace" font-size="11" font-weight="600" fill="#182018">USB UVC · 0 SD</text>
+          <text id="lcd-main" x="56" y="97" font-family="ui-monospace, monospace" font-size="22" font-weight="700" fill="#121812">4K 30</text>
+          <text id="lcd-sub" x="56" y="118" font-family="ui-monospace, monospace" font-size="11" fill="#1f2a1f">WIDE · 8.0 Mbps</text>
+          <!-- Status LEDs -->
+          <circle id="led-rec" cx="62" cy="148" r="5" fill="#e03131"/>
+          <text id="led-label" x="74" y="152" font-family="ui-monospace, monospace" font-size="10" fill="#a9b0ba">UVC STREAM</text>
+          <!-- Mode button -->
+          <circle cx="100" cy="184" r="19" fill="#1b1d21" stroke="#454a54" stroke-width="1.5"/>
+          <text x="100" y="188" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9" fill="#c6ccd4">MODE</text>
+          <!-- Lens housing -->
+          <circle cx="246" cy="122" r="68" fill="#191b1f" stroke="#434852" stroke-width="2"/>
+          <circle cx="246" cy="122" r="56" fill="#111316" stroke="#2d3138" stroke-width="1.5"/>
+          <circle cx="246" cy="122" r="40" fill="#0d1117" stroke="#272c34" stroke-width="1"/>
+          <!-- Subtle realistic glass reflection -->
+          <circle cx="246" cy="122" r="24" fill="#141c24"/>
+          <ellipse cx="235" cy="110" rx="8" ry="4" transform="rotate(-32 235 110)" fill="rgba(255,255,255,0.22)"/>
+          <circle cx="258" cy="134" r="3" fill="rgba(160,200,255,0.18)"/>
+          <!-- Lens ring lettering -->
+          <text x="246" y="75" text-anchor="middle" font-family="ui-monospace, monospace" font-size="7.5" fill="#8b929c">HERO4 BLACK · f/2.8</text>
+          <text x="246" y="172" text-anchor="middle" font-family="ui-monospace, monospace" font-size="7.5" fill="#8b929c">3840 × 2160 · 29.97</text>
+          <!-- Brand mark -->
+          <text x="246" y="210" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1.5" fill="#9097a2">UNIFIED DUAL-MODE</text>
+        </svg>
+        <div class="device-caption">
+          <span id="device-file">hero4-mode = webcam</span>
+          <div class="device-toggle" role="group" aria-label="切换机身模式预览">
+            <button type="button" id="btn-webcam" aria-pressed="true">webcam</button>
+            <button type="button" id="btn-dashcam" aria-pressed="false">dashcam</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Verified Key Metrics -->
+    <div class="metrics" aria-label="核心实机指标">
+      <div class="metric">
+        <div class="metric-val">3840 × 2160</div>
+        <div class="metric-label">原生主编码器 29.97 fps H.264</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val">0 B 写卡</div>
+        <div class="metric-label">4K 模式下 5 路 RTOS 写卡门全封锁</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val">17,985 帧 / 0 错</div>
+        <div class="metric-label">Win11 免驱 10 分钟全量解码验证</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val">1.5 – 2.0% CPU</div>
+        <div class="metric-label">OBS 33.0.3 NVDEC 硬件解码 0 跳帧</div>
+      </div>
+    </div>
+
+    <!-- Dual Mode Tabs -->
+    <section id="modes">
+      <h2>一套统一固件，两种工作模式</h2>
+      <p class="section-desc">
+        在 TF 卡根目录放一个纯文本文件 <code>hero4-mode</code> 即可决定通电后的行为；删掉该文件或纯电池手动开机时，相机 100% 保持原厂状态，拍照、机内删除与后续 TF 卡刷机均不受影响。
+      </p>
+
+      <div class="tabs">
+        <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="工作模式详情">
+          <button type="button" role="tab" id="tab-webcam" aria-selected="true" focusgroupstart>4K 免驱摄像头（webcam）</button>
+          <button type="button" role="tab" id="tab-dashcam" aria-selected="false">通电行车记录仪（dashcam）</button>
+          <button type="button" role="tab" id="tab-stock" aria-selected="false">纯电池 / 原厂与刷机安全</button>
+        </div>
+
+        <div class="tab-panels">
+          <div role="tabpanel" aria-labelledby="tab-webcam" tabindex="0">
+            <div class="panel-card">
+              <div>
+                <h3>原生 4K30 零写卡直出，Windows 11 / OBS 插线即用</h3>
+                <p>
+                  传统 USB 预览只能拿到低分辨率副码流（848×480）。本方案在插电进入 <code>webcam</code> 模式时，由 Linux 通过 <code>CSI 0x43=75</code> 运行时武装 RTOS（严格校验 4 字节确认码 <code>CSI 0x4d=13387</code>），将 4K30 Wide 主编码器输出直接送入内存 MPEG-TS 缓冲，经自研 UVC 1.1 Bulk 驱动输出到电脑。
+                </p>
+                <ul class="check-list">
+                  <li><span class="check-dot" aria-hidden="true"></span><span><strong>系统自带免驱</strong>：修复 UVC 1.1 12 字节 Processing Unit 描述符后，Windows 11 直接由 <code>usbvideo.inf</code> 驱动启动，OBS / DirectShow 自动识别 <code>3840×2160 @ 29.97 BT.709</code>。</span></li>
+                  <li><span class="check-dot" aria-hidden="true"></span><span><strong>严格零写卡</strong>：武装后锁存易失标志 <code>g_4k_mode=1</code>，全部 5 个 RTOS SD 写/擦除入口与录像入口返回 <code>-1</code>，日志仅留内存通过只读 HTTP 读取。</span></li>
+                  <li><span class="check-dot" aria-hidden="true"></span><span><strong>拔线即关机</strong>：监测 Ambarella A9 硬件 VBUS 寄存器，拔掉 USB 线持续 3 秒自动停流并安全关机；修复 Windows 开关流与选择性挂起卡死，实测 10/10 次连续重开零超时。</span></li>
+                </ul>
+              </div>
+              <div class="spec-box">
+                <div class="spec-row"><span class="spec-k">分辨率 / 帧率</span><span class="spec-v">3840×2160 @ 29.97</span></div>
+                <div class="spec-row"><span class="spec-k">编码 / 码率</span><span class="spec-v">H.264 High · 8.0 Mbps</span></div>
+                <div class="spec-row"><span class="spec-k">色彩空间</span><span class="spec-v">Rec.709 (BT.709)</span></div>
+                <div class="spec-row"><span class="spec-k">OBS 实测渲染</span><span class="spec-v">1.7–2.2 ms · 0 跳帧</span></div>
+                <div class="spec-row"><span class="spec-k">TF 卡写入</span><span class="spec-v">0 B（硬拦截）</span></div>
+                <div class="spec-row"><span class="spec-k">配置方式</span><span class="spec-v">hero4-mode = webcam</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-dashcam" hidden="until-found">
+            <div class="panel-card">
+              <div>
+                <h3>车充通电自动开录，断电 3 秒封包安全关机</h3>
+                <p>
+                  修改 RTOS 启动原因 9（USB1 插入）策略，实现通电自动正常开机。守护进程 <code>h4dash</code> 绕开原厂录像时暂停充电导致的状态误报，直接通过只读 <code>/dev/mem</code> 读取 Ambarella A9 硬件 VBUS 中断状态寄存器（<code>0x60003008 bit 0</code>），精确感知车辆点火与熄火。
+                </p>
+                <ul class="check-list">
+                  <li><span class="check-dot" aria-hidden="true"></span><span><strong>自动 5 分钟循环录像</strong>：开机自动配置原生 5 分钟循环录像（<code>setting 6=1</code>）并回读确认，无需手动操作。</span></li>
+                  <li><span class="check-dot" aria-hidden="true"></span><span><strong>尊重手动干预</strong>：录制中如果手动按快门停止，不会反复抢录，直到下次手动开录或重新通电周期。</span></li>
+                  <li><span class="check-dot" aria-hidden="true"></span><span><strong>断电 3 秒完整封包</strong>：检测到 USB 掉电持续 3 秒后立即发送停录，等编码器空闲 2 秒写完 MP4 <code>moov</code> 索引再安全关机，防止损坏最后一段视频。</span></li>
+                </ul>
+              </div>
+              <div class="spec-box">
+                <div class="spec-row"><span class="spec-k">通电唤醒</span><span class="spec-v">boot_reason=9 正常启动</span></div>
+                <div class="spec-row"><span class="spec-k">供电检测</span><span class="spec-v">硬件寄存器 0x60003008</span></div>
+                <div class="spec-row"><span class="spec-k">循环窗口</span><span class="spec-v">5 分钟（setting 6=1）</span></div>
+                <div class="spec-row"><span class="spec-k">断电停录</span><span class="spec-v">3.35s 停录 + 2.10s 关机</span></div>
+                <div class="spec-row"><span class="spec-k">纯电池开机</span><span class="spec-v">零干扰原厂待机/录影</span></div>
+                <div class="spec-row"><span class="spec-k">配置方式</span><span class="spec-v">hero4-mode = dashcam</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-stock" hidden="until-found">
+            <div class="panel-card">
+              <div>
+                <h3>不锁刷机、不伤原厂体验的“运行时武装”架构</h3>
+                <p>
+                  早期方案在开机时无条件拦截 RTOS 写卡入口，结果导致原厂 <code>fwsm.c</code> 固件升级流程在挂载文件系统与空间检查阶段立刻失败，进而永久锁死 TF 卡刷机与回滚通道。
+                </p>
+                <ul class="check-list">
+                  <li><span class="check-dot" aria-hidden="true"></span><span><strong>开机默认 100% 原厂读写</strong>：易失标志 <code>g_4k_mode</code> 在每次重启或休眠恢复后自动归零，只有插电且明确进入 <code>webcam</code> 模式才锁存禁写。</span></li>
+                  <li><span class="check-dot" aria-hidden="true"></span><span><strong>TF 刷机自动避让</strong>：RootFS 挂载钩子与 <code>h4.sh</code> 一旦检测到 <code>UPDATE/</code> 目录，立即退出不启动任何自定义进程，实测可反复二次 TF 卡刷机和恢复原厂。</span></li>
+                  <li><span class="check-dot" aria-hidden="true"></span><span><strong>纯电池开机完全无感</strong>：两种模式在进入前均核验硬件 VBUS，未插线手动开机时直接退出，照常当作普通运动相机使用。</span></li>
+                </ul>
+              </div>
+              <div class="spec-box">
+                <div class="spec-row"><span class="spec-k">开机默认态</span><span class="spec-v">g_4k_mode = 0（全读写）</span></div>
+                <div class="spec-row"><span class="spec-k">二次 TF 刷机</span><span class="spec-v">实机验证通过</span></div>
+                <div class="spec-row"><span class="spec-k">原厂拍照/删除</span><span class="spec-v">实机验证通过</span></div>
+                <div class="spec-row"><span class="spec-k">底层兜底救砖</span><span class="spec-v">USB 线刷约 3 分钟恢复</span></div>
+                <div class="spec-row"><span class="spec-k">固件版本基线</span><span class="spec-v">HD4.02.05.00.00</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture Diagram -->
+    <section id="architecture">
+      <h2>系统架构与 4K 零写卡数据通路</h2>
+      <p class="section-desc">
+        HERO4 Black 内部由两颗 ARM 核心协作：RTOS 侧掌控传感器、DSP 编码与 SD 控制器，Linux 侧运行网络与 USB Gadget。本改造在 RTOS 闲置代码槽（<code>0x03a1c6a8</code>）注入 1.3 KB 运行时门控，不改动其他分区。
+      </p>
+      <div class="diagram-box">
+        <svg viewBox="0 0 920 260" role="img" aria-label="GoPro HERO4 Black 4K 零写卡系统架构图">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#4e535c"/>
+            </marker>
+          </defs>
+
+          <!-- RTOS Domain -->
+          <rect x="12" y="16" width="380" height="228" rx="8" fill="#f6f5f0" stroke="rgba(20,21,23,0.18)"/>
+          <text x="28" y="40" font-family="ui-monospace, monospace" font-size="12" font-weight="600" fill="#141517">Ambarella A9 · RTOS 核</text>
+
+          <rect x="28" y="58" width="150" height="58" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.16)"/>
+          <text x="103" y="82" text-anchor="middle" font-size="13" font-weight="600" fill="#141517">4K30 主编码器</text>
+          <text x="103" y="101" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#4e535c">3840×2160 · 8 Mbps</text>
+
+          <rect x="220" y="58" width="154" height="58" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.16)"/>
+          <text x="297" y="82" text-anchor="middle" font-size="13" font-weight="600" fill="#141517">内存 MPEG-TS</text>
+          <text x="297" y="101" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#4e535c">nofile_open (零文件)</text>
+
+          <line x1="178" y1="87" x2="218" y2="87" stroke="#4e535c" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+          <!-- SD Write Gate Box -->
+          <rect x="28" y="142" width="346" height="84" rx="6" fill="rgba(201,42,42,0.06)" stroke="rgba(201,42,42,0.35)" stroke-dasharray="4 3"/>
+          <text x="44" y="166" font-family="ui-monospace, monospace" font-size="12" font-weight="600" fill="#c92a2a">运行时写卡总闸 (g_4k_mode @ 0x040e4f00)</text>
+          <text x="44" y="188" font-size="12" fill="#4e535c">• 默认 0：5 路 SD 写/擦除与录像 100% 走原厂（TF 刷机与 dashcam 正常）</text>
+          <text x="44" y="209" font-size="12" fill="#4e535c">• CSI 0x43=75 武装后锁存 1：全部返回 -1，仅允许纯内存 TS 推流</text>
+
+          <!-- Linux Domain -->
+          <rect x="424" y="16" width="320" height="228" rx="8" fill="#f6f5f0" stroke="rgba(20,21,23,0.18)"/>
+          <text x="440" y="40" font-family="ui-monospace, monospace" font-size="12" font-weight="600" fill="#141517">Linux 3.8 核 · 内存运行</text>
+
+          <rect x="440" y="58" width="128" height="58" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.16)"/>
+          <text x="504" y="82" text-anchor="middle" font-size="13" font-weight="600" fill="#141517">gpStream + h4uvc</text>
+          <text x="504" y="101" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#4e535c">UDP TS 解复用/校验</text>
+
+          <rect x="598" y="58" width="130" height="58" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.16)"/>
+          <text x="663" y="82" text-anchor="middle" font-size="13" font-weight="600" fill="#141517">h4cam + UDC</text>
+          <text x="663" y="101" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#4e535c">UVC 1.1 Bulk ep85</text>
+
+          <line x1="374" y1="87" x2="438" y2="87" stroke="#4e535c" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="568" y1="87" x2="596" y2="87" stroke="#4e535c" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+          <rect x="440" y="142" width="288" height="84" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.14)"/>
+          <text x="456" y="166" font-family="ui-monospace, monospace" font-size="12" font-weight="600" fill="#141517">安全与体验保护</text>
+          <text x="456" y="188" font-size="12" fill="#4e535c">• 硬件 VBUS 寄存器监听（拔线 3s 自动关机）</text>
+          <text x="456" y="209" font-size="12" fill="#4e535c">• UDC dequeue DMA/FIFO 修复（重开 0 卡死）</text>
+
+          <!-- Host Domain -->
+          <rect x="774" y="16" width="134" height="228" rx="8" fill="#141517"/>
+          <text x="841" y="46" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="600" fill="#ffffff">Windows / macOS</text>
+          <text x="841" y="82" text-anchor="middle" font-size="13" font-weight="500" fill="#f6f5f0">usbvideo.inf</text>
+          <text x="841" y="102" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#a9b0ba">系统自带免驱</text>
+          <line x1="794" y1="126" x2="888" y2="126" stroke="rgba(255,255,255,0.16)"/>
+          <text x="841" y="154" text-anchor="middle" font-size="13" font-weight="500" fill="#f6f5f0">OBS Studio</text>
+          <text x="841" y="174" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#a9b0ba">29.970 fps</text>
+          <text x="841" y="194" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#a9b0ba">NVDEC 硬件解码</text>
+          <text x="841" y="214" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#a9b0ba">0 跳帧</text>
+
+          <line x1="728" y1="87" x2="772" y2="87" stroke="#4e535c" stroke-width="1.5" marker-end="url(#arrow)"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Engineering Story -->
+    <section id="engineering">
+      <h2>逆向过程中踩过并解决的关键硬骨头</h2>
+      <p class="section-desc">
+        以下四项问题均通过反汇编原厂二进制或 Windows 系统驱动定位根因，并经实机复测闭环验证。
+      </p>
+      <div class="story-grid">
+        <article class="story-card">
+          <div class="story-num">01 / TF 刷机锁死根因</div>
+          <h3>反汇编 RTOS 升级链，解开“一旦禁写就变砖”的死结</h3>
+          <p>
+            通过核对闪存分区 CRC32 与反汇编 <code>fwsm.c</code> / <code>PrFILE2</code>，证实旧版开机全局禁写 SD 会让固件更新在启动瞬间报错。改用易失内存标志 <code>g_4k_mode</code> 运行时武装后，刷机与 4K 零写卡完美共存，同时打通了 3 分钟 USB 底层线刷救砖兜底路径。
+          </p>
+        </article>
+        <article class="story-card">
+          <div class="story-num">02 / Windows 11 Code 10</div>
+          <h3>反汇编 <code>usbvideo.sys</code>，补齐 1 个字节实现免驱启动</h3>
+          <p>
+            macOS 正常但 Windows 11 报 Code 10（Event ID 228）。直接反汇编系统驱动 <code>usbvideo.sys</code>（<code>0x14003921c</code>）发现：声明 UVC 1.1 时 Windows 强制要求 Processing Unit 为 12 字节（含 <code>bmVideoStandards</code>），而 Linux 3.8 头文件仍是 11 字节。补齐后 Windows 11 立刻免驱启动。
+          </p>
+        </article>
+        <article class="story-card">
+          <div class="story-num">03 / 开关流卡死与选择性挂起</div>
+          <h3>修补 Ambarella UDC DMA 与 FIFO 队列状态机</h3>
+          <p>
+            Windows 关闭 Bulk UVC 时不发送 <code>SET_INTERFACE(3, 0)</code>，原 UDC 驱动在 <code>dequeue</code> 时未停 TX DMA、未清 FIFO，导致下次打开被 <code>USB_EP_SET_NAK</code> 永久锁死。修复驱动并移除挂起态误 halt 后，实测 10/10 次连续开关流与挂起恢复零卡死。
+          </p>
+        </article>
+        <article class="story-card">
+          <div class="story-num">04 / 码率上限与硬件 VBUS</div>
+          <h3>摸清 <code>gpStream</code> ~9.5 Mbps 物理天花板，稳妥定档 8 Mbps</h3>
+          <p>
+            实机刷入多档码率固件验证 16 Mbps：即便未开 USB 且内核 UDP 缓冲提至 4 MiB，原厂 <code>gpStream</code> 搬运进程极限仍停在 ~9.0–9.5 Mbps / 24.1 fps；切回 8 Mbps 立刻恢复 29.97 fps 零丢帧。同时通过硬件寄存器 <code>0x60003008</code> 解决了录像暂停充电导致的状态误判。
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Hardware Verification Table -->
+    <section id="benchmarks">
+      <h2>实机验收记录（2026-12-12）</h2>
+      <p class="section-desc">
+        所有指标均来自实体 GoPro HERO4 Black + macOS / Windows 11 26H2（i5-13490F + RTX 3060 Ti）实机测试与归档日志，无模拟或推断数据。
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="bench-caption" class="table-wrapper">
+        <table>
+          <caption id="bench-caption">GoPro HERO4 Black 统一双模式固件与卡包实机测试汇总</caption>
+          <thead>
+            <tr>
+              <th scope="col">验证项目</th>
+              <th scope="col">测试环境</th>
+              <th scope="col">实测结果</th>
+              <th scope="col">状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">统一固件刷入与二次 TF 刷机</th>
+              <td>HERO4 Black 实机</td>
+              <td class="mono-cell">原厂拍照/删除、UPDATE 自动清理、插卡/无卡 USB1 自动开机、二次 TF 刷机全通</td>
+              <td><span class="status-pill">PASS</span></td>
+            </tr>
+            <tr>
+              <th scope="row">行车记录仪（dashcam）</th>
+              <td>USB 供电 + 拔线模拟熄火</td>
+              <td class="mono-cell">纯电池零干扰；通电自动循环录像；手动按停 14.66s 不抢录；拔线 3.35s 停录封包 + 2.10s 安全关机</td>
+              <td><span class="status-pill">PASS</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Windows 11 免驱 10 分钟稳态</th>
+              <td>Win11 26H2 · usbvideo.inf</td>
+              <td class="mono-cell">17,985 帧 / 600s（29.975 fps · 7.99 Mbps · 571.71 MiB），全量解码 0 报错</td>
+              <td><span class="status-pill">PASS</span></td>
+            </tr>
+            <tr>
+              <th scope="row">OBS Studio 33.0.3 4K 实景预览</th>
+              <td>Win11 + RTX 3060 Ti</td>
+              <td class="mono-cell">dshow 直开 3840×2160 @ 29.970 fps，NVDEC 硬解 1.7–2.2 ms，0 跳帧，CPU 1.5–2.0%</td>
+              <td><span class="status-pill">PASS</span></td>
+            </tr>
+            <tr>
+              <th scope="row">连续开关流 + 选择性挂起压测</th>
+              <td>Win11 DirectShow</td>
+              <td class="mono-cell">10/10 次连续开关流 + 两轮 15s/20s 挂起恢复，零超时、零重启设备</td>
+              <td><span class="status-pill">PASS</span></td>
+            </tr>
+            <tr>
+              <th scope="row">纯电池保护 &amp; 拔线自动关机</th>
+              <td>HERO4 Black（webcam 模式）</td>
+              <td class="mono-cell">纯电池开机不锁写卡不切模式；4K 模式下直接拔 USB 线 3–5 秒自动关机不重醒</td>
+              <td><span class="status-pill">PASS</span></td>
+            </tr>
+            <tr>
+              <th scope="row">4K 零写卡审计</th>
+              <td>macOS 会话前后快照比对</td>
+              <td class="mono-cell">DCIM 无新增文件，mdb.db / version.txt SHA256 完全不变，零日志落盘</td>
+              <td><span class="status-pill">PASS</span></td>
+            </tr>
+            <tr>
+              <th scope="row">16 Mbps 高码率极限 A/B 实测</th>
+              <td>-br16 固件 · 16M vs 8M</td>
+              <td class="mono-cell">16M 撞原厂 gpStream ~9.0–9.5 Mbps / 24.1 fps 上限；同固件切 8M 立即恢复正常，生产默认定档 8M</td>
+              <td><span class="status-pill status-limit">已定界</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <section id="quickstart">
+      <h2>三步使用方式</h2>
+      <p class="section-desc">
+        日常使用只需切换 TF 卡根目录的一个配置文件，无需电脑工具或重新刷机。
+      </p>
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="story-num">STEP 01</div>
+          <h3>刷入统一双模式固件</h3>
+          <p>核对 3 个文件 SHA256 后将 <code>UPDATE/</code> 放入 TF 卡，开机自动完成升级并清理更新目录。</p>
+        </div>
+        <div class="step-card">
+          <div class="story-num">STEP 02</div>
+          <h3>拷贝运行卡包</h3>
+          <p>将正式卡包 <code>h4.sh</code> 与 <code>h4/</code> 目录拷贝至 TF 卡根目录（支持 5 分钟循环录像与 4K UVC）。</p>
+        </div>
+        <div class="step-card">
+          <div class="story-num">STEP 03</div>
+          <h3>写入模式开关</h3>
+          <p>卡根创建纯文本 <code>hero4-mode</code>，内容写 <code>webcam</code> 或 <code>dashcam</code>（无空格、LF 换行），插线即自动启动。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>gopro4black-rea · 基于上游 hero4-webcam (GPL-2.0) 深度逆向与重构</span>
+      <span>文档与源码见仓库根目录 README.md 与 docs/</span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      // 1. Hero GoPro LCD mode preview toggle
+      const btnWebcam = document.getElementById('btn-webcam');
+      const btnDashcam = document.getElementById('btn-dashcam');
+      const lcdTop = document.getElementById('lcd-top');
+      const lcdMain = document.getElementById('lcd-main');
+      const lcdSub = document.getElementById('lcd-sub');
+      const ledLabel = document.getElementById('led-label');
+      const deviceFile = document.getElementById('device-file');
+
+      function setPreviewMode(mode) {
+        const isCam = mode === 'webcam';
+        btnWebcam.setAttribute('aria-pressed', String(isCam));
+        btnDashcam.setAttribute('aria-pressed', String(!isCam));
+        if (isCam) {
+          lcdTop.textContent = 'USB UVC · 0 SD';
+          lcdMain.textContent = '4K 30';
+          lcdSub.textContent = 'WIDE · 8.0 Mbps';
+          ledLabel.textContent = 'UVC STREAM';
+          deviceFile.textContent = 'hero4-mode = webcam';
+        } else {
+          lcdTop.textContent = 'VBUS ON · AUTO';
+          lcdMain.textContent = 'LOOP 5m';
+          lcdSub.textContent = '3s POWER-OFF';
+          ledLabel.textContent = 'REC LOOPING';
+          deviceFile.textContent = 'hero4-mode = dashcam';
+        }
+      }
+      btnWebcam.addEventListener('click', () => setPreviewMode('webcam'));
+      btnDashcam.addEventListener('click', () => setPreviewMode('dashcam'));
+
+      // 2. Accessible tabs with selection-follows-focus, beforematch find-in-page sync,
+      // and keyboard roving-tabindex fallback when native focusgroup is unsupported.
+      const tablist = document.querySelector('.tablist');
+      const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+      const panels = tabs.map(t => document.querySelector(`[role="tabpanel"][aria-labelledby="${t.id}"]`));
+      const hasNativeFocusgroup = Object.hasOwn(HTMLElement.prototype, 'focusGroup');
+
+      function selectTab(target, { focus = false } = {}) {
+        tabs.forEach((tab, idx) => {
+          const active = tab === target;
+          tab.setAttribute('aria-selected', String(active));
+          tab.toggleAttribute('focusgroupstart', active);
+          if (!hasNativeFocusgroup) {
+            tab.tabIndex = active ? 0 : -1;
+          }
+          const panel = panels[idx];
+          if (active) {
+            panel.hidden = false;
+            panel.tabIndex = 0;
+          } else {
+            panel.hidden = 'until-found';
+            panel.removeAttribute('tabindex');
+          }
+        });
+        target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (focus) target.focus();
+      }
+
+      if (!hasNativeFocusgroup) {
+        tabs.forEach((tab, idx) => { tab.tabIndex = idx === 0 ? 0 : -1; });
+      }
+
+      tabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => selectTab(tab));
+        tab.addEventListener('focus', () => selectTab(tab));
+        if (!hasNativeFocusgroup) {
+          tab.addEventListener('keydown', (e) => {
+            let next = -1;
+            if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+            else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+            else if (e.key === 'Home') next = 0;
+            else if (e.key === 'End') next = tabs.length - 1;
+            if (next >= 0) {
+              e.preventDefault();
+              selectTab(tabs[next], { focus: true });
+            }
+          });
+        }
+      });
+
+      panels.forEach((panel, idx) => {
+        panel.addEventListener('beforematch', () => selectTab(tabs[idx]));
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+--- a/gpboot.c
++++ b/gpboot.c
+@@ -40,7 +40,7 @@
+ #define H3PB_LINUX_AUTOREFLASH_CMDLINE "mem=200M@0xc3000000 console=tty0 root=/dev/ram0 init=/init mtdparts=ambnand:522624k(firmware_raw),1408k(calibration_data)ro,-(extra_stuff) autoreflash"
+ 
+ #define H4S_LINUX_CMDLINE "mem=500M@0x00500000 root=/dev/ram0 init=/bin/sh console=tty0 "
+-#define H4S_LINUX_AUTOREFLASH_CMDLINE "mem=500M@0x00500000 root=/dev/ram0 init=/bin/sh console=tty0 mtdparts=ambarella_nand:507008k(firmware_raw),-(calibration_data)ro autoreflash "
++#define H4S_LINUX_AUTOREFLASH_CMDLINE "mem=500M@0x00500000 root=/dev/ram0 init=/init console=tty0 mtdparts=ambarella_nand:-(nand_full)ro "
+ 
+ int write_atags(libusb_device_handle *dev, const char *cmdline,
+ 		 unsigned int initrd_addr, unsigned int initrd_size,
+@@ -679,7 +679,7 @@
+ 	if ((argc == 2 || argc == 3) && strcmp(argv[1], "--h4s-linux") == 0)
+ 		return CAMTYPE_H4;
+ 
+-	if (argc == 2 && strcmp(argv[1], "--h4-recovery") == 0)
++	if (argc == 2 && strcmp(argv[1], "--h4-backup") == 0)
+ 		return CAMTYPE_H4;
+ 
+ 	if (argc == 2 && strcmp(argv[1], "--h5-linux") == 0)
+@@ -785,6 +785,7 @@
+ 	printf("of using this program. Use it at your own risk! You have been warned.\n");
+ 	printf("\n");
+ 
++	if (argc != 2 || strcmp(argv[1], "--h4-backup") != 0) { fprintf(stderr, "Only --h4-backup is enabled in this build\n"); return 1; }
+ 	cam_type = get_camera_option(argc, argv);
+ 
+ 	if (cam_type == CAMTYPE_UNKNOWN) {
+@@ -917,8 +918,8 @@
+ 		return 0;
+ 	}
+ 
+-	if (strcmp(argv[1], "--h4-recovery") == 0) {
+-		printf("Okay, attempting to reflash a Hero4 camera\n");
++	if (strcmp(argv[1], "--h4-backup") == 0) {
++		printf("Loading read-only NAND backup environment in RAM\n");
+ 		gp_h4s_boot_linux(usb_dev, "zImage-h4-recovery", H4S_LINUX_AUTOREFLASH_CMDLINE);
+ 		return 0;
+ 	}
+--- a/gp_api.c
++++ b/gp_api.c
+@@ -80,8 +80,8 @@
+ 	ret = libusb_control_transfer(dev, 0xC0, 0, addr >> 16, addr & 0xFFFF, buf, 4, 1000);
+ 
+ 	if (ret != 4) {
+-		printf("Read of register %08x failed: %d\n", addr, ret);
+-		return 0;
++		fprintf(stderr, "Read of register %08x failed: %d\n", addr, ret);
++		exit(1);
+ 	}
+ 
+ 	val = buf[0] | (buf[1] << 8) | (buf[2] << 16) | (buf[3] << 24);
+@@ -125,8 +125,8 @@
+ #endif
+ 
+ 	if (ret != 12) {
+-		printf("Write %08x to %08x failed: %d\n", val, addr, ret);
+-		return ret;
++		fprintf(stderr, "Write %08x to %08x failed: %d\n", val, addr, ret);
++		exit(1);
+ 	}
+ 
+ 	return 0;
+@@ -157,8 +157,8 @@
+ 	printf("Exec %08x: %d (%s)\n", addr, ret, ret == 12 ? "ok" : "hmmm...");
+ 
+ 	if (ret != 12) {
+-		printf("Exec %08x failed: %d\n", addr, ret);
+-		return ret;
++		fprintf(stderr, "Exec %08x failed: %d\n", addr, ret);
++		exit(1);
+ 	}
+ 
+ 	return 0;
+@@ -254,6 +254,7 @@
+ 
+ 	for (i = 0; i <= len; i++)	/* Include trailing \0 */
+ 		gp_write_byte(dev, addr++, str[i]);
++	return 0;
+ }
+ 
+ int gp_load_file(libusb_device_handle *dev, const char *name, uint32_t addr)
+--- a/gp_lcd.c
++++ b/gp_lcd.c
+@@ -21,7 +21,7 @@
+ 	int spi_miso_gpio;
+ 	int spi_cs_gpio;
+ 	int enable_gpio;
+-	int *gpio_offsets;
++	unsigned int *gpio_offsets;
+ 	int last_addr, last_val;
+ 	int spi_all_cs_gpios[];
+ };
+@@ -75,7 +75,7 @@
+ 	gpio_write_bit(dev, hw_info, hw_info->spi_cs_gpio, 0, 1);
+ }
+ 
+-static int st7585_upload_bitmap(libusb_device_handle *dev, struct lcd_hw_info *hw_info,
++static void st7585_upload_bitmap(libusb_device_handle *dev, struct lcd_hw_info *hw_info,
+ 				const unsigned char *buffer)
+ {
+ 	unsigned int row, col;
+@@ -90,7 +90,7 @@
+ 
+ }
+ 
+-static int st7585_configure_panel(libusb_device_handle *dev, struct lcd_hw_info *hw_info)
++static void st7585_configure_panel(libusb_device_handle *dev, struct lcd_hw_info *hw_info)
+ {
+ 	int i = 0;
+ 
+@@ -175,4 +175,5 @@
+ 	st7585_spi_send_word(dev, &hero4_lcd_hw_info, 0x20);
+ 	st7585_spi_send_word(dev, &hero4_lcd_hw_info, 0x0c);
+ 	st7585_spi_send_word(dev, &hero4_lcd_hw_info, 0x8d);
++	return 0;
+ }

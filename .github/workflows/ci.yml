@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run C unit tests (ASan/UBSan + UVC control)
+        run: |
+          mkdir -p build
+          gcc -std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined tests/dashcam_test.c -o build/dashcam-test
+          ./build/dashcam-test
+          gcc -std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined tests/rtos4k_test.c -o build/rtos4k-test
+          ./build/rtos4k-test
+          gcc -std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined tests/uvc_video_test.c src/h4uvc/sps.c -o build/uvc-video-test
+          ./build/uvc-video-test
+          gcc -std=gnu99 -O1 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function \
+            tests/uvc_control_test.c src/h4uvc/sps.c src/h4uvc/ts-demux.c \
+            -lpthread -o build/uvc-control-test
+          ./build/uvc-control-test
+
+      - name: Run firmware-independent Python tests & syntax checks
+        run: |
+          python3 -m unittest tests/test_dispatch.py tests/test_usb_backup.py -v
+          python3 -m py_compile scripts/*.py tests/*.py
+
+      - name: Check shell script syntax
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          for script in sdcard/h4.sh sdcard/h4/*.sh sdcard-diag/h4.sh sdcard-diag/h4/*.sh diagnostics/update-failure/h4.sh diagnostics/usb-backup/init diagnostics/usb-recovery/init; do
+            sh -n "$script"
+          done

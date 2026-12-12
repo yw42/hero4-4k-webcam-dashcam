@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# This image lives only in RAM. It does not mount SD or NAND filesystems.
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+mount -t proc proc /proc
+mount -t tmpfs tmpfs /tmp
+mount -t sysfs sys /sys
+mdev -s
+echo 'B01 USB NAND backup environment, no automatic recovery' > /tmp/backup-boot.log
+cat /proc/cmdline >> /tmp/backup-boot.log
+cat /proc/mtd >> /tmp/backup-boot.log
+uname -a >> /tmp/backup-boot.log
+dmesg >> /tmp/backup-boot.log
+ifconfig lo 127.0.0.1 up
+ifconfig usb0 10.9.9.1 netmask 255.255.255.0 up
+echo 'B02 Starting fixed read-only backup endpoints' >> /tmp/backup-boot.log
+# No telnetd, DHCP server, card script, recovery script, or interactive shell.
+/bin/nand-backup-server >> /tmp/backup-boot.log 2>&1
+echo 'B03 Server exited; stopped' >> /tmp/backup-boot.log
+while true; do sleep 60; done

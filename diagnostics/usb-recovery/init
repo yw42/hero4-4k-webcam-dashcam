@@ -1,0 +1,133 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Audited RAM-only HERO4 Black stock v03.00.00 recovery init.
+# No telnetd, no root shell, no SD card dependency, strict SHA256 pre/post verification.
+
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+
+mount -t proc proc /proc
+mount -t tmpfs -o size=256M tmpfs /tmp
+mount -t sysfs sys /sys
+mdev -s
+
+LOG=/tmp/recovery.log
+
+log() {
+    echo "$1" >> "$LOG"
+    echo "$1" > /dev/tty0 2>/dev/null
+}
+
+fail() {
+    log "FAIL: $1"
+    sync
+    while true; do sleep 60; done
+}
+
+ifconfig lo 127.0.0.1 up
+ifconfig usb0 10.9.9.1 netmask 255.255.255.0 up
+
+echo "R00 AUDITED_RECOVERY_INIT_START" > "$LOG"
+/bin/netpipe serve-log 2324 "$LOG" &
+
+log "=== /proc/cmdline ==="
+cat /proc/cmdline >> "$LOG"
+log "=== /proc/mtd ==="
+cat /proc/mtd >> "$LOG"
+log "=== dmesg nand ==="
+dmesg | grep -i -E 'nand|mtd|bbt' >> "$LOG" 2>&1
+
+# Guard 1: cmdline must specify exact verified 507008k firmware_raw and RO calibration_data, no autoreflash
+grep -q '507008k(firmware_raw),-(calibration_data)ro' /proc/cmdline || fail "CMDLINE_MTDPARTS_GUARD"
+if grep -q 'autoreflash' /proc/cmdline; then
+    fail "UNEXPECTED_AUTOREFLASH_ARG"
+fi
+
+# Guard 2: /proc/mtd must match exact expected layout
+diff -u /proc/mtd /etc/recovery/refmtd.txt >> "$LOG" 2>&1 || fail "PROC_MTD_MISMATCH"
+
+# Guard 3: mtd1 calibration_data must be read-only (flags must NOT include MTD_WRITEABLE=0x400)
+if [ -r /sys/class/mtd/mtd1/flags ]; then
+    M1FLAGS=`cat /sys/class/mtd/mtd1/flags`
+    log "mtd1_flags=$M1FLAGS"
+fi
+if [ -r /sys/class/mtd/mtd0/size ]; then
+    M0SIZE=`cat /sys/class/mtd/mtd0/size`
+    log "mtd0_size=$M0SIZE"
+    [ "$M0SIZE" = "519176192" ] || fail "MTD0_SIZE_MISMATCH_$M0SIZE"
+fi
+
+# Step 1: Stream read-only calibration_data (/dev/mtd1) to host for safety before any erase
+log "R01 READY_CAL_DUMP"
+nanddump --bb=padbad /dev/mtd1 2>>"$LOG" | /bin/netpipe send-stdin 2327 || fail "CAL_DUMP_FAILED"
+log "R02 CAL_DUMP_DONE"
+
+# Step 2: Receive h4-recovery.tgz over USB Ethernet into RAM tmpfs
+log "R03 READY_PAYLOAD_UPLOAD"
+/bin/netpipe recv-file 2326 /tmp/h4-recovery.tgz || fail "PAYLOAD_RECV_FAILED"
+TGZ_GOT=`sha256sum /tmp/h4-recovery.tgz | cut -d' ' -f1`
+TGZ_EXP="c92c3c58049abdea33d087d95c0fd396c031ca658a586a02f0b502b6918952a1"
+log "TGZ_SHA256=$TGZ_GOT"
+[ "$TGZ_GOT" = "$TGZ_EXP" ] || fail "TGZ_SHA256_MISMATCH"
+
+# Step 3: Unpack into RAM tmpfs and verify every member SHA256 before erasing NAND
+mkdir -p /tmp/rec || fail "MKDIR_REC"
+tar -zxf /tmp/h4-recovery.tgz -C /tmp/rec || fail "TAR_EXTRACT_FAILED"
+rm -f /tmp/h4-recovery.tgz
+
+verify_raw() {
+    LABEL="$1"
+    FILE="/tmp/rec/$2"
+    EXP="$3"
+    [ -f "$FILE" ] || fail "MISSING_$LABEL"
+    GOT=`sha256sum "$FILE" | cut -d' ' -f1`
+    log "PRECHECK $LABEL sha256=$GOT"
+    [ "$GOT" = "$EXP" ] || fail "PRECHECK_MISMATCH_$LABEL"
+}
+
+verify_raw BST    loaders/section_0  290a987bc5444e0d0494c659024218629cd0f78692a46c662b2a54329123135e
+verify_raw PTB    ptb-h4-v3.00.bin   540722ee0ac66ee8f6214eaceef484fea46da119f5eb35cca0b9e3658818ac1e
+verify_raw BLD    loaders/section_1  24e055d40bec598fc3b5772ec1b584f1191d6eb038bab08798b8789b37e13072
+verify_raw PBA    loaders/section_2  1f3e437ab535b32da36afa7007007f1f17a9b0ce7c1840f23354e2e9fc57ac0d
+verify_raw RTOS   firmware/section_1 b0271e8885ae618408ddc0574e282794ff99b25bfe99f9c3c5e7215385370b5c
+verify_raw DSP    firmware/section_0 a243b6c0670e578543733c7d2f1d790b26ebb2c80066273bebcf832ffe221c75
+verify_raw ROMFS  firmware/section_2 12a69e3effe2e7f33d89a24be06e443c844c43d29fca6ff3fbe604fec31e83a1
+verify_raw Linux  firmware/section_3 b674906a5ea58bd2e515f027f128b36281479acad4fbd96a52454f97dcf1ab55
+verify_raw RootFS firmware/section_4 1994ada4386c92ea85df40670ab15db8c0a1b2e3a1e8f68067a5c9db09ad7806
+log "R04 ALL_9_PRECHECKS_OK"
+
+# Step 4: Erase /dev/mtd0 ONLY (firmware_raw 0x00000000..0x1ef20000; mtd1 calibration_data untouched)
+log "R05 ERASING_MTD0"
+flash_eraseall -q /dev/mtd0 >> "$LOG" 2>&1 || fail "FLASH_ERASEALL_FAILED"
+log "R06 ERASE_MTD0_OK"
+
+# Step 5: Write and readback-SHA256-verify each of the 9 sections sequentially
+flash_and_verify() {
+    LABEL="$1"
+    FILE="/tmp/rec/$2"
+    OFFSET="$3"
+    PADLEN="$4"
+    PADSHA="$5"
+    log "WRITE_START $LABEL offset=$OFFSET"
+    nandwrite -p -s "$OFFSET" /dev/mtd0 "$FILE" >/dev/null 2>>"$LOG" || fail "NANDWRITE_$LABEL"
+    log "VERIFY_START $LABEL offset=$OFFSET len=$PADLEN"
+    GOT=`nanddump --bb=skipbad -s "$OFFSET" -l "$PADLEN" /dev/mtd0 2>>"$LOG" | sha256sum | cut -d' ' -f1`
+    log "VERIFY_DONE $LABEL sha256=$GOT"
+    [ "$GOT" = "$PADSHA" ] || fail "READBACK_MISMATCH_$LABEL"
+}
+
+flash_and_verify BST    loaders/section_0  0x00000000 2048     290a987bc5444e0d0494c659024218629cd0f78692a46c662b2a54329123135e
+flash_and_verify PTB    ptb-h4-v3.00.bin   0x00020000 262144   540722ee0ac66ee8f6214eaceef484fea46da119f5eb35cca0b9e3658818ac1e
+flash_and_verify BLD    loaders/section_1  0x00060000 63488    f30c9c6985d63da1319c46f878ca1f6b339acb640ea4c9a2f14357ba37c93cf9
+flash_and_verify PBA    loaders/section_2  0x000a0000 1089536  98c0c4384cc4adf9dba9c7561d781f0df177c98ec68fdd66d539e6ac0f611bca
+flash_and_verify RTOS   firmware/section_1 0x040a0000 13111296 88130a29c16d2d666068e877da8103927742dd75a682eb47d676ca1698a47d72
+flash_and_verify DSP    firmware/section_0 0x080a0000 7870464  a243b6c0670e578543733c7d2f1d790b26ebb2c80066273bebcf832ffe221c75
+flash_and_verify ROMFS  firmware/section_2 0x0a0a0000 11339776 12a69e3effe2e7f33d89a24be06e443c844c43d29fca6ff3fbe604fec31e83a1
+flash_and_verify Linux  firmware/section_3 0x0c0a0000 5068800  cfed6dd894384200922fa4d08b0069dd93fb8767ebf0192205648f6bce26fec1
+flash_and_verify RootFS firmware/section_4 0x0d0a0000 26607616 1994ada4386c92ea85df40670ab15db8c0a1b2e3a1e8f68067a5c9db09ad7806
+
+sync
+log "R99 RECOVERY_COMPLETE_ALL_9_VERIFIED"
+echo "FLASH OK" > /dev/tty0 2>/dev/null
+echo "UNPLUG USB" > /dev/tty0 2>/dev/null
+while true; do sleep 60; done

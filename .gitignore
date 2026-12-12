@@ -1,0 +1,10 @@
+.venv/
+.venv-win/
+upstream/
+firmware/
+build/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+.workbuddy/
