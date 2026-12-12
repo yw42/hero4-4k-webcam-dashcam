@@ -20,7 +20,7 @@ jobs:
 
       - name: Run C unit tests (ASan/UBSan + UVC control)
         run: |
-          mkdir -p build
+          mkdir -p build/usb-backup-bootstrap
           gcc -std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined tests/dashcam_test.c -o build/dashcam-test
           ./build/dashcam-test
           gcc -std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined tests/rtos4k_test.c -o build/rtos4k-test
@@ -31,6 +31,7 @@ jobs:
             tests/uvc_control_test.c src/h4uvc/sps.c src/h4uvc/ts-demux.c \
             -lpthread -o build/uvc-control-test
           ./build/uvc-control-test
+          gcc -std=c99 -O2 -Wall -Wextra -Werror -DHOST_TEST diagnostics/usb-backup/backup_server.c -o build/usb-backup-bootstrap/backup-server-host-test
 
       - name: Run firmware-independent Python tests & syntax checks
         run: |
