@@ -634,6 +634,15 @@
       flex-wrap: wrap;
     }
 
+    .repo-link {
+      color: inherit;
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+    }
+    .repo-link:hover {
+      border-bottom-color: currentColor;
+    }
+
     code {
       font-family: var(--mono);
       font-size: 0.875em;
@@ -645,12 +654,13 @@
     <div class="container topbar">
       <div class="brand">
         <span class="rec-dot" aria-hidden="true"></span>
-        <span>gopro4black-rea · HD4.02 v05.00.00</span>
+        <a class="repo-link" href="https://github.com/yw42/hero4-4k-webcam-dashcam" target="_blank" rel="noopener noreferrer">hero4-4k-webcam-dashcam</a>
+        <span>· HD4.02 v05.00.00</span>
       </div>
       <div class="meta-strip">
         <span>Ambarella A9 RTOS + Linux 3.8</span>
         <span>GPL-2.0</span>
-        <span>实机全项验收 · 2026-12-12</span>
+        <a class="repo-link" href="https://github.com/yw42/hero4-4k-webcam-dashcam" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
       </div>
     </div>
   </header>
@@ -671,6 +681,7 @@
         <div class="hero-actions">
           <a class="btn btn-primary" href="#modes">查看双模式详解</a>
           <a class="btn" href="#benchmarks">实机测试数据</a>
+          <a class="btn" href="https://github.com/yw42/hero4-4k-webcam-dashcam" target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
         </div>
       </div>
 
@@ -856,9 +867,9 @@
 
           <!-- SD Write Gate Box -->
           <rect x="28" y="142" width="346" height="84" rx="6" fill="rgba(201,42,42,0.06)" stroke="rgba(201,42,42,0.35)" stroke-dasharray="4 3"/>
-          <text x="44" y="166" font-family="ui-monospace, monospace" font-size="12" font-weight="600" fill="#c92a2a">运行时写卡总闸 (g_4k_mode @ 0x040e4f00)</text>
-          <text x="44" y="188" font-size="12" fill="#4e535c">• 默认 0：5 路 SD 写/擦除与录像 100% 走原厂（TF 刷机与 dashcam 正常）</text>
-          <text x="44" y="209" font-size="12" fill="#4e535c">• CSI 0x43=75 武装后锁存 1：全部返回 -1，仅允许纯内存 TS 推流</text>
+          <text x="40" y="165" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600" fill="#c92a2a">运行时写卡总闸 (g_4k_mode @ 0x040e4f00)</text>
+          <text x="40" y="187" font-size="11" fill="#4e535c">• 默认 0：SD 写/擦除与录像全走原厂（TF 刷机/dashcam 正常）</text>
+          <text x="40" y="208" font-size="11" fill="#4e535c">• CSI 0x43=75 锁存 1：5 路写卡门返回 -1，仅走内存 TS 推流</text>
 
           <!-- Linux Domain -->
           <rect x="424" y="16" width="320" height="228" rx="8" fill="#f6f5f0" stroke="rgba(20,21,23,0.18)"/>
@@ -876,9 +887,9 @@
           <line x1="568" y1="87" x2="596" y2="87" stroke="#4e535c" stroke-width="1.5" marker-end="url(#arrow)"/>
 
           <rect x="440" y="142" width="288" height="84" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.14)"/>
-          <text x="456" y="166" font-family="ui-monospace, monospace" font-size="12" font-weight="600" fill="#141517">安全与体验保护</text>
-          <text x="456" y="188" font-size="12" fill="#4e535c">• 硬件 VBUS 寄存器监听（拔线 3s 自动关机）</text>
-          <text x="456" y="209" font-size="12" fill="#4e535c">• UDC dequeue DMA/FIFO 修复（重开 0 卡死）</text>
+          <text x="452" y="165" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600" fill="#141517">安全与体验保护</text>
+          <text x="452" y="187" font-size="11" fill="#4e535c">• 硬件 VBUS 监听：拔 USB 线 3s 自动安全关机</text>
+          <text x="452" y="208" font-size="11" fill="#4e535c">• UDC DMA/FIFO 修复：Windows 重开/挂起 0 卡死</text>
 
           <!-- Host Domain -->
           <rect x="774" y="16" width="134" height="228" rx="8" fill="#141517"/>
@@ -1034,8 +1045,8 @@
 
   <footer>
     <div class="container footer-inner">
-      <span>gopro4black-rea · 基于上游 hero4-webcam (GPL-2.0) 深度逆向与重构</span>
-      <span>文档与源码见仓库根目录 README.md 与 docs/</span>
+      <span><a class="repo-link" href="https://github.com/yw42/hero4-4k-webcam-dashcam" target="_blank" rel="noopener noreferrer">hero4-4k-webcam-dashcam</a> · 基于上游 hero4-webcam (GPL-2.0) 深度逆向与重构</span>
+      <span>文档与源码见 <a class="repo-link" href="https://github.com/yw42/hero4-4k-webcam-dashcam" target="_blank" rel="noopener noreferrer">GitHub 仓库（README.md / docs/）↗</a></span>
     </div>
   </footer>
 
