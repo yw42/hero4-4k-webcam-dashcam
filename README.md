@@ -1,7 +1,7 @@
 # GoPro HERO4 Black — 行车记录仪与 4K30 零写卡免驱 USB 摄像头改造
 
 > **语言 / Language**：简体中文 | [English](README_EN.md)
-> **交互式项目介绍页**：[docs/showcase.html](docs/showcase.html)（在线预览：[gopro4black.zyw567.workers.dev](https://gopro4black.zyw567.workers.dev/)）
+> **交互式项目介绍页**：[docs/showcase.html](docs/showcase.html)（在线预览：[yw42.github.io/hero4-4k-webcam-dashcam](https://yw42.github.io/hero4-4k-webcam-dashcam/)）
 
 基于对 **GoPro HERO4 Black（HD4.02，原厂固件 `v05.00.00`）** 的 Ambarella A9 双核（RTOS + Linux 3.8）逆向分析与固件改造，使用**同一套 TF 刷机安全固件** + 自研内核/用户态 UVC 套件，实现两种可随时切换的工作模式：
 

@@ -1,7 +1,7 @@
 # GoPro HERO4 Black — Dashcam & Zero-SD-Write 4K30 Driverless USB Webcam
 
 > **Language / 语言**：[简体中文](README.md) | English
-> **Interactive Showcase**：[docs/showcase.html](docs/showcase.html) ([Live Demo](https://gopro4black.zyw567.workers.dev/))
+> **Interactive Showcase**：[docs/showcase.html](docs/showcase.html) ([Live Demo](https://yw42.github.io/hero4-4k-webcam-dashcam/))
 
 Reverse-engineering and custom firmware/runtime toolkit for the **GoPro HERO4 Black (`HD4.02`, stock firmware `v05.00.00`)**. With a single **TF-update-safe unified dual-mode firmware patch** and custom Ambarella A9 Linux/RTOS components, the camera switches cleanly between two modes via a root SD file:
 
