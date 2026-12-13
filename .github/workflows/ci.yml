@@ -27,8 +27,10 @@ jobs:
           ./build/rtos4k-test
           gcc -std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined tests/uvc_video_test.c src/h4uvc/sps.c -o build/uvc-video-test
           ./build/uvc-video-test
+          gcc -std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined tests/gp_ipc_test.c src/h4uvc/gp_ipc.c -o build/gp-ipc-test
+          ./build/gp-ipc-test
           gcc -std=gnu99 -O1 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function \
-            tests/uvc_control_test.c src/h4uvc/sps.c src/h4uvc/ts-demux.c \
+            tests/uvc_control_test.c src/h4uvc/sps.c src/h4uvc/ts-demux.c src/h4uvc/gp_ipc.c \
             -lpthread -o build/uvc-control-test
           ./build/uvc-control-test
           gcc -std=c99 -O2 -Wall -Wextra -Werror -DHOST_TEST diagnostics/usb-backup/backup_server.c -o build/usb-backup-bootstrap/backup-server-host-test

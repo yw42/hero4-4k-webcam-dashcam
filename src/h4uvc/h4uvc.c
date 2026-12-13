@@ -26,6 +26,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -40,6 +41,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "gp_ipc.h"
 #include "sps.h"
 #include "ts-demux.h"
 #include "../h4dash/json.h"
@@ -79,11 +81,19 @@ static struct {
 	int width, height, window;
 } frames[] = {{0, 0, 0}, {1920, 1080, 0}, {1280, 720, 7}};
 static int g_fourk;
+static int g_use_gpstream; /* 0 = direct Generic Netlink "streaming" (default), 1 = legacy gpStream UDP */
 static int g_nframes = 2;
 static size_t g_max_frame = 512 * 1024;
 static int g_window; /* setting 64 asked for last */
 static volatile double g_last_restart;
 static volatile int g_shutting_down;
+static volatile sig_atomic_t g_stop_signal;
+static struct gp_ipc_client g_ipc = {.fd = -1};
+static pthread_mutex_t g_ipc_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct gp_ipc_seq g_ipc_seq;
+static unsigned long g_ipc_gaps;
+static unsigned long g_nl_enobufs;
+static unsigned long g_ipc_bad;
 #define FRAME_INTERVAL 333667 /* 100 ns units, 29.97 fps */
 #define BULK_PAYLOAD 16384    /* h4cam bulk_payload */
 #define NBUFS 4
@@ -324,8 +334,48 @@ static int apply_preset(void)
  * frames (5-11 losses per 10 s). At nice -20 that drops to ~0.4 per 10 s, the
  * same as without webcam mode. It is a new process after every restart, so
  * check on every poll. */
+static void on_stop_signal(int sig)
+{
+	(void)sig;
+	g_stop_signal = 1;
+}
+
+/* Stop any pre-existing stock gpStream process before taking direct ownership of
+ * the kernel Generic Netlink "streaming" channel, so it cannot later send a stray
+ * stop(1) control message on exit. */
+static void stop_stray_gpstream(void)
+{
+	int killed = 0;
+	DIR *proc = opendir("/proc");
+	struct dirent *e;
+	if (!proc)
+		return;
+	while ((e = readdir(proc))) {
+		char path[64], comm[32] = "";
+		int pid = atoi(e->d_name);
+		if (pid <= 0)
+			continue;
+		snprintf(path, sizeof(path), "/proc/%d/comm", pid);
+		FILE *f = fopen(path, "r");
+		if (!f)
+			continue;
+		if (fgets(comm, sizeof(comm), f) && !strncmp(comm, "gpStream", 8)) {
+			if (kill(pid, SIGINT) == 0) {
+				say("direct ipc: sent SIGINT to stray gpStream %d", pid);
+				killed = 1;
+			}
+		}
+		fclose(f);
+	}
+	closedir(proc);
+	if (killed)
+		usleep(250000);
+}
+
 static void boost_gpstream(void)
 {
+	if (!g_use_gpstream)
+		return;
 	DIR *proc = opendir("/proc");
 	struct dirent *e;
 	if (!proc)
@@ -369,8 +419,33 @@ static void quiet_console(void)
 	fclose(f);
 }
 
+static void stop_stream_direct(void)
+{
+	if (g_use_gpstream)
+		return;
+	pthread_mutex_lock(&g_ipc_lock);
+	if (g_ipc.fd >= 0) {
+		int rc = gp_ipc_send_ctrl(&g_ipc, GP_IPC_CTRL_STOP);
+		say("stop stream (direct netlink) -> %d", rc);
+	}
+	pthread_mutex_unlock(&g_ipc_lock);
+}
+
 static void restart_stream(void)
 {
+	if (!g_use_gpstream) {
+		pthread_mutex_lock(&g_ipc_lock);
+		int rc = -1;
+		if (g_ipc.fd >= 0) {
+			(void)gp_ipc_reregister_pid(&g_ipc);
+			(void)gp_ipc_send_ctrl(&g_ipc, GP_IPC_CTRL_STOP);
+			usleep(100000);
+			rc = gp_ipc_send_ctrl(&g_ipc, GP_IPC_CTRL_START);
+		}
+		pthread_mutex_unlock(&g_ipc_lock);
+		say("restart stream (direct netlink) -> %d", rc);
+		return;
+	}
 	int s = api("/execute?p1=gpStream&a1=proto_v2&c1=restart", NULL, 0);
 	say("restart stream -> %d", s);
 }
@@ -392,6 +467,8 @@ struct uvc {
 	 * produced nothing" from "h4uvc never received anything". */
 	unsigned long seen;
 	unsigned long long seen_bytes;
+	double last_300_t;
+	unsigned long long last_300_bytes;
 };
 
 static void fill_control(struct uvc_streaming_control *c)
@@ -681,9 +758,21 @@ static void queue_frame(struct uvc *u, const uint8_t *es, size_t len, int64_t pt
 	u->seen++;
 	u->seen_bytes += len;
 	/* Every 300 access units is ~10 s at 29.97 fps. */
-	if ((u->seen % 300) == 0)
-		say("received %lu access units, %llu MB, streaming=%d, dropped=%lu",
-		    u->seen, u->seen_bytes >> 20, u->streaming, u->dropped);
+	if ((u->seen % 300) == 0) {
+		double t = now_s();
+		if (u->last_300_t > 0.0 && t > u->last_300_t) {
+			double dt = t - u->last_300_t;
+			double fps = 300.0 / dt;
+			double mbps = (double)(u->seen_bytes - u->last_300_bytes) * 8.0 / (dt * 1e6);
+			say("received %lu access units, %llu MB (%.2f fps, %.2f Mbps), streaming=%d, dropped=%lu, ipc_gaps=%lu, enobufs=%lu",
+			    u->seen, u->seen_bytes >> 20, fps, mbps, u->streaming, u->dropped, g_ipc_gaps, g_nl_enobufs);
+		} else {
+			say("received %lu access units, %llu MB, streaming=%d, dropped=%lu, ipc_gaps=%lu, enobufs=%lu",
+			    u->seen, u->seen_bytes >> 20, u->streaming, u->dropped, g_ipc_gaps, g_nl_enobufs);
+		}
+		u->last_300_t = t;
+		u->last_300_bytes = u->seen_bytes;
+	}
 	if (!u->streaming)
 		return;
 	reclaim(u);
@@ -904,6 +993,7 @@ static int shutdown_on_unplug(struct uvc *u)
 	say("USB VBUS lost for >= %.0fs: shutting down safely (no SD sync)", UNPLUG_POWEROFF_SECS);
 	g_shutting_down = 1;
 	stream_off(u);
+	stop_stream_direct();
 	if (u->fd >= 0) {
 		close(u->fd);
 		u->fd = -1;
@@ -940,12 +1030,19 @@ int main(int argc, char **argv)
 			preset = 1;
 		else if (!strcmp(argv[i], "--4k"))
 			g_fourk = 1;
+		else if (!strcmp(argv[i], "--gpstream"))
+			g_use_gpstream = 1;
 		else if (argv[i][0] != '-' && !strcmp(dev, "/dev/video0"))
 			dev = argv[i];
 		else {
-			fprintf(stderr, "usage: h4uvc [--4k] [-p] [/dev/video0]\n");
+			fprintf(stderr, "usage: h4uvc [--4k] [--gpstream] [-p] [/dev/video0]\n");
 			return 1;
 		}
+	}
+	if (!g_use_gpstream) {
+		const char *tr = getenv("H4UVC_TRANSPORT");
+		if (tr && !strcmp(tr, "gpstream"))
+			g_use_gpstream = 1;
 	}
 	if (g_fourk) {
 		char marker[4] = {0}, unified[4] = {0};
@@ -1043,19 +1140,43 @@ int main(int argc, char **argv)
 	}
 	say("%s open, waiting for the host", dev);
 
-	/* A raw socket sees a copy of every incoming UDP datagram, IP header included. */
-	int rx = socket(AF_INET, SOCK_RAW, IPPROTO_UDP);
-	int rcvbuf = 2 << 20;
-	if (rx < 0) {
-		say("raw socket: %s", strerror(errno));
-		return 1;
-	}
-	setsockopt(rx, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
-	int ka = socket(AF_INET, SOCK_DGRAM, 0);
+	signal(SIGINT, on_stop_signal);
+	signal(SIGTERM, on_stop_signal);
+
+	int rx = -1;
+	int ka = -1;
 	struct in_addr local;
 	inet_pton(AF_INET, LOCAL, &local);
 	struct sockaddr_in cam = {.sin_family = AF_INET, .sin_port = htons(STREAM_PORT)};
 	inet_pton(AF_INET, CAMERA, &cam.sin_addr);
+
+	if (!g_use_gpstream) {
+		if (setpriority(PRIO_PROCESS, 0, -20) == 0)
+			say("h4uvc: nice -20");
+		else
+			say("h4uvc: setpriority(-20) failed: %s", strerror(errno));
+		stop_stray_gpstream();
+		if (gp_ipc_open(&g_ipc, GP_IPC_FAMILY_NAME, GP_IPC_RCVBUF_TARGET) < 0) {
+			say("direct gp_ipc_open(%s) failed: %s", GP_IPC_FAMILY_NAME, strerror(errno));
+			close(u->fd);
+			return 1;
+		}
+		rx = g_ipc.fd;
+		say("direct gp_ipc netlink ready: family=%u pid=%u rcvbuf=%d",
+		    (unsigned)g_ipc.family_id, (unsigned)g_ipc.local_pid, g_ipc.rcvbuf_actual);
+	} else {
+		/* Legacy fallback: raw socket sees gpStream's UDP loopback datagrams. */
+		rx = socket(AF_INET, SOCK_RAW, IPPROTO_UDP);
+		int rcvbuf = 2 << 20;
+		if (rx < 0) {
+			say("raw socket: %s", strerror(errno));
+			close(u->fd);
+			return 1;
+		}
+		setsockopt(rx, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
+		ka = socket(AF_INET, SOCK_DGRAM, 0);
+		say("legacy gpStream UDP transport enabled");
+	}
 
 	struct ts_demux demux;
 	ts_demux_init(&demux, on_pes, u);
@@ -1067,17 +1188,27 @@ int main(int argc, char **argv)
 	pthread_create(&poller, NULL, poll_thread, NULL);
 
 	double next_keep_alive = 0, next_stats = now_s() + 10, last_rx = now_s();
-	unsigned long datagrams = 0;
+	unsigned long datagrams = 0, last_gaps = 0, last_enobufs = 0, last_bad = 0;
 	static uint8_t d[65536];
 
 	for (;;) {
+		if (g_stop_signal) {
+			say("received stop signal, shutting down stream cleanly");
+			g_shutting_down = 1;
+			stream_off(u);
+			stop_stream_direct();
+			gp_ipc_close(&g_ipc);
+			if (u->fd >= 0)
+				close(u->fd);
+			return 0;
+		}
 		double t = now_s();
 		if (webcam_power_step(&pw, vbus_now(), t)) {
-			if (shutdown_on_unplug(u))
-				return H4UVC_EXIT_POWEROFF;
-			return 1;
+			int rc = shutdown_on_unplug(u) ? H4UVC_EXIT_POWEROFF : 1;
+			gp_ipc_close(&g_ipc);
+			return rc;
 		}
-		if (t >= next_keep_alive) {
+		if (g_use_gpstream && ka >= 0 && t >= next_keep_alive) {
 			sendto(ka, KEEP_ALIVE, sizeof(KEEP_ALIVE) - 1, 0, (struct sockaddr *)&cam, sizeof(cam));
 			next_keep_alive = t + 2.5;
 		}
@@ -1086,13 +1217,21 @@ int main(int argc, char **argv)
 			g_last_restart = now_s();
 			restart_stream();
 			ts_demux_reset(&demux);
+			memset(&g_ipc_seq, 0, sizeof(g_ipc_seq));
 			memset(&u->guard, 0, sizeof(u->guard));
 			u->need_idr = 1;
 		}
 		if (t >= next_stats) {
-			if (u->streaming || datagrams == 0)
-				say("%lu datagrams, %lu frames queued, %lu dropped, %llu video losses%s", datagrams, u->frames,
-				    u->dropped, (unsigned long long)demux.s[TS_VIDEO].lost, u->streaming ? "" : " (not streaming)");
+			unsigned long dgaps = g_ipc_gaps - last_gaps;
+			unsigned long denob = g_nl_enobufs - last_enobufs;
+			unsigned long dbad = g_ipc_bad - last_bad;
+			last_gaps = g_ipc_gaps;
+			last_enobufs = g_nl_enobufs;
+			last_bad = g_ipc_bad;
+			if (u->streaming || datagrams == 0 || dgaps || denob)
+				say("%lu pkts, %lu frames queued, %lu dropped, %llu ts_lost, %lu ipc_gaps, %lu enobufs, %lu bad%s",
+				    datagrams, u->frames, u->dropped, (unsigned long long)demux.s[TS_VIDEO].lost,
+				    dgaps, denob, dbad, u->streaming ? "" : " (not streaming)");
 			datagrams = 0;
 			u->frames = u->dropped = 0;
 			demux.s[TS_VIDEO].lost = 0;
@@ -1106,6 +1245,54 @@ int main(int argc, char **argv)
 			handle_event(u);
 		if (!(p[1].revents & POLLIN))
 			continue;
+
+		if (!g_use_gpstream) {
+			/* Non-blocking batch drain: up to 64 Netlink packets per poll wakeup
+			 * to minimize syscall and timer overhead at 16-30 Mbps while keeping
+			 * EP0 control latency <1 ms. */
+			int got_any = 0;
+			for (int burst = 0; burst < 64; burst++) {
+				ssize_t got = recv(rx, d, sizeof(d), MSG_DONTWAIT);
+				if (got < 0) {
+					if (errno == EAGAIN || errno == EWOULDBLOCK)
+						break;
+					if (errno == ENOBUFS) {
+						g_nl_enobufs++;
+						continue;
+					}
+					if (errno == EINTR)
+						continue;
+					break;
+				}
+				struct gp_ipc_stream_pkt pkt;
+				int prc = gp_ipc_parse_stream_pkt(d, (size_t)got, &pkt);
+				if (prc < 0) {
+					g_ipc_bad++;
+					continue;
+				}
+				if (prc == 0)
+					continue;
+				g_ipc_gaps += gp_ipc_seq_update(&g_ipc_seq, pkt.ipc_cnt);
+				got_any = 1;
+				if (pkt.payload_size == 0)
+					continue;
+				datagrams++;
+				bool in[TS_STREAMS] = {false};
+				for (size_t i = 0; i < pkt.payload_size; i += 188) {
+					int st = ts_demux_packet(&demux, pkt.ts + i, 0);
+					if (st >= 0)
+						in[st] = true;
+				}
+				if (pkt.eof & 1U)
+					for (int st = 0; st < TS_STREAMS; st++)
+						if (in[st])
+							ts_demux_flush(&demux, st);
+			}
+			if (got_any)
+				last_rx = now_s();
+			continue;
+		}
+
 		ssize_t got = recv(rx, d, sizeof(d), 0);
 		/* IP header (to LOCAL), UDP header (to STREAM_PORT), then gpStream's datagram. */
 		if (got < 28)
