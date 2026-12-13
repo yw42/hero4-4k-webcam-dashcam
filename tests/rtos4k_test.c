@@ -7,6 +7,7 @@
 volatile u32 g_4k_mode;
 volatile unsigned char idle_4k30_wide_flag;
 volatile u32 bitrate_4k30_std, bitrate_4k30_pt;
+volatile u32 gop_n_4k30_std, gop_n_4k30_pt;
 volatile u32 main_time[9], secondary_time[9], sd_account[2];
 volatile short file_handles[4], ts_handle;
 volatile unsigned char record_state[0x2800];
@@ -44,6 +45,8 @@ static void reset(void) {
     idle_4k30_wide_flag = 0x52;
     bitrate_4k30_std = 60000000u;
     bitrate_4k30_pt = 60000000u;
+    gop_n_4k30_std = 15u;
+    gop_n_4k30_pt = 15u;
     memset(cfg, 0, sizeof(cfg));
     memset((void *)record_state, 0, sizeof(record_state));
     memset((void *)main_time, 0xa5, sizeof(main_time));
@@ -64,24 +67,29 @@ int main(void) {
     reset();
     assert(g_4k_mode == 0 && idle_4k30_wide_flag == 0x52);
     assert(bitrate_4k30_std == 60000000u && bitrate_4k30_pt == 60000000u);
+    assert(gop_n_4k30_std == 15u && gop_n_4k30_pt == 15u);
     assert(nofile_open(1, 2) == -1 && !calls);
     driver_rc = -1;
     assert(hook_start_checked(123, 456, 2) == 0 && enc_start_calls == 1 && enc_start_last_mask == 2);
     assert(callbacks && !unregisters);
 
-    /* 2. Runtime arming via arm_4k_mode(code): supports 75..78 (8/16/24/30 Mbps),
-     * rejects unknown codes without mutating RAM or arming, sends CSI 0x4d = 0x344b (13387) ACK,
+    /* 2. Runtime arming via arm_4k_mode(code): supports 75..81 (8/16/24/30/40/45/60 Mbps),
+     * raises 4K30 GOP N from 15 to 30 (IdrInterval = 30/30 = 1), rejects unknown codes
+     * without mutating RAM or arming, sends CSI 0x4d = 0x344b (13387) ACK,
      * and returns 1 for deep-sleep prevention. */
     reset();
-    assert(arm_4k_mode(74) == 0 && g_4k_mode == 0 && bitrate_4k30_std == 60000000u && !csi_calls);
-    assert(arm_4k_mode(79) == 0 && g_4k_mode == 0 && bitrate_4k30_std == 60000000u && !csi_calls);
-    assert(arm_4k_mode(1) == 0 && g_4k_mode == 0 && bitrate_4k30_std == 60000000u && !csi_calls);
+    assert(arm_4k_mode(74) == 0 && g_4k_mode == 0 && bitrate_4k30_std == 60000000u && gop_n_4k30_std == 15u && !csi_calls);
+    assert(arm_4k_mode(82) == 0 && g_4k_mode == 0 && bitrate_4k30_std == 60000000u && gop_n_4k30_std == 15u && !csi_calls);
+    assert(arm_4k_mode(1) == 0 && g_4k_mode == 0 && bitrate_4k30_std == 60000000u && gop_n_4k30_std == 15u && !csi_calls);
     {
         const struct { int code; u32 bps; } tiers[] = {
             { 75, 8000000u },
             { 76, 16000000u },
             { 77, 24000000u },
             { 78, 30000000u },
+            { 79, 40000000u },
+            { 80, 45000000u },
+            { 81, 60000000u },
         };
         for (unsigned i = 0; i < sizeof(tiers) / sizeof(tiers[0]); i++) {
             reset();
@@ -89,6 +97,7 @@ int main(void) {
             assert(g_4k_mode == 1u);
             assert(idle_4k30_wide_flag == 0x00u);
             assert(bitrate_4k30_std == tiers[i].bps && bitrate_4k30_pt == tiers[i].bps);
+            assert(gop_n_4k30_std == 30u && gop_n_4k30_pt == 30u);
             assert(csi_calls == 1 && csi_last_key == 0x4du && csi_last_val == 0x344bu);
         }
     }

@@ -353,7 +353,7 @@ static int __init h4cam_init(void)
 		uvc_frame_h264_1080p.wWidth = cpu_to_le16(3840);
 		uvc_frame_h264_1080p.wHeight = cpu_to_le16(2160);
 		uvc_frame_h264_1080p.dwMinBitRate = cpu_to_le32(8000000);
-		uvc_frame_h264_1080p.dwMaxBitRate = cpu_to_le32(30000000);
+		uvc_frame_h264_1080p.dwMaxBitRate = cpu_to_le32(60000000);
 		uvc_streaming_cls[3] = (const struct uvc_descriptor_header *)&uvc_color_matching;
 		uvc_streaming_cls[4] = NULL;
 	}

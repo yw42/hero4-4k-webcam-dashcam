@@ -138,9 +138,14 @@ class FirmwareChecks(unittest.TestCase):
             self.assertEqual(manifest['firmware_mode'], 'unified-tf-safe-dual-mode')
             self.assertTrue(manifest['tf_card_update_safe'])
             self.assertEqual(manifest['arm_handshake']['trigger_csi'], '0x43')
-            self.assertEqual(manifest['arm_handshake']['trigger_value'], 75)
-            self.assertEqual(manifest['arm_handshake']['trigger_values_bitrate_bps'],
-                             {'75': 8000000, '76': 16000000, '77': 24000000, '78': 30000000})
+            self.assertEqual(manifest['arm_handshake']['trigger_value'], 78)
+            self.assertEqual(manifest['video']['main_bitrate'], 30000000)
+            self.assertEqual(manifest['arm_handshake']['trigger_values_bitrate_bps'], {
+                '75': 8000000, '76': 16000000, '77': 24000000, '78': 30000000,
+                '79': 40000000, '80': 45000000, '81': 60000000,
+            })
+            self.assertEqual(manifest['video']['gop_n'], 30)
+            self.assertEqual(manifest['video']['gop_idr'], 30)
             self.assertEqual(manifest['arm_handshake']['ack_csi'], '0x4d')
             self.assertEqual(manifest['arm_handshake']['ack_value'], 13387)
             self.assertEqual(manifest['hardware_validation'], 'NOT_RUN')

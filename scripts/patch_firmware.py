@@ -8,11 +8,12 @@ Default (--unified): builds a single TF-card-update-safe dual-mode firmware:
     TF-card firmware updates and HIBER:1 snapshots run cleanly untouched.
   - Boot default is 100% stock SD write/record behavior (TF updates, dashcam
     loop recording, photos, and delete all work normally).
-  - Linux webcam mode arms runtime-gated 4K no-SD-write mode via CSI 0x43=75..78
-    (8/16/24/30 Mbps, default 76 = 16 Mbps) -> ACK CSI 0x4d=13387
-    and verifies RTOS ACK CSI 0x4d=13387 before streaming native 3840x2160p29.97
-    primary H.264 to memory TS over UVC bulk with all 5 RTOS SD write/erase
-    primitives and video recording rejected. Resets on every reboot/power-off.
+  - Linux webcam mode arms runtime-gated 4K no-SD-write mode via CSI 0x43=75..81
+    (safe tiers 8/16/24/30 Mbps, default 78 = 30 Mbps, N=30 GOP / 1 IDR per 30 frames;
+    40/45/60 Mbps exceed the 38.38 Mbps single-core RPMSG drain ceiling)
+    -> ACK CSI 0x4d=13387 and verifies RTOS ACK CSI 0x4d=13387 before streaming native
+    3840x2160p29.97 primary H.264 to memory TS over UVC bulk with all 5 RTOS SD
+    write/erase primitives and video recording rejected. Resets on every reboot/power-off.
 
 Optional (--usb-wake-only): minimal USB1 auto-wake + idle1080 + UPDATE/-safe
 SD mount hook without the 4K RTOS payload.
@@ -48,7 +49,7 @@ INO_SIZE_OFF = CH_SIZE + 16 + 8   # after key and creat_sqnum
 # Official HD4.02 v05.00.00 camera_firmware.bin SHA256.
 STOCK_SHA256 = "f1be2cce699691cd1cd7754cad51b82fdb0c99c036a913bc11024454ec5e29c1"
 # Reproducible outputs of this script (offline verified only, hardware unverified).
-UNIFIED_SHA256 = "2542262d4130590879b3f550c5f8c9a4261b6fd2d85de7390fc7062378c93994"
+UNIFIED_SHA256 = "a63e5845c9315d139cda4868be3e170d1ecdd6fa615042f6c6f51d25db056e90"
 USB_WAKE_SHA256 = "01e2cd9f58102ceb39508d825f34eb96a948618ace9d6521ec7fe6360571e9ed"
 
 ORIGINAL_MARK = b"#This script is used to mount/umount sd card in ambafs."
@@ -305,7 +306,10 @@ def build(src, dst, *, unified=True):
                 "trigger_csi": hex(CSI_ARM_KEY),
                 "trigger_value": CSI_ARM_VALUE,
                 "trigger_values_bitrate_bps": {
-                    str(v): b for v, b in zip(CSI_ARM_VALUES, (8000000, 16000000, 24000000, 30000000))
+                    str(v): b for v, b in zip(
+                        CSI_ARM_VALUES,
+                        (8000000, 16000000, 24000000, 30000000, 40000000, 45000000, 60000000),
+                    )
                 },
                 "ack_csi": hex(CSI_ACK_KEY),
                 "ack_value": CSI_ACK_VALUE,
@@ -315,7 +319,9 @@ def build(src, dst, *, unified=True):
             "video": {
                 "width": 3840, "height": 2160,
                 "fps_num": 30000, "fps_den": 1001,
-                "main_bitrate": 8000000, "main_bitrate_selectable": [8000000, 16000000, 24000000, 30000000],
+                "gop_n": 30, "gop_idr": 30,
+                "main_bitrate": 30000000,
+                "main_bitrate_selectable": [8000000, 16000000, 24000000, 30000000, 40000000, 45000000, 60000000],
                 "ts_stream_id": 0,
             },
             "rtos_payload_sha256": PAYLOAD_SHA256,

@@ -22,6 +22,8 @@ g_4k_mode = 0x040e4f00;
 idle_4k30_wide_flag = 0x0402fea0;
 bitrate_4k30_std = 0x03eec55c;
 bitrate_4k30_pt = 0x03eec580;
+gop_n_4k30_std = 0x03eec578;
+gop_n_4k30_pt = 0x03eec58c;
 
 /* Stock RTOS data & functions. */
 main_time = 0x044a5230;

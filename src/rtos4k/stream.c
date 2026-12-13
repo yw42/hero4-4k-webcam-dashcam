@@ -7,6 +7,7 @@ typedef unsigned int u32;
 extern volatile u32 g_4k_mode;
 extern volatile unsigned char idle_4k30_wide_flag;
 extern volatile u32 bitrate_4k30_std, bitrate_4k30_pt;
+extern volatile u32 gop_n_4k30_std, gop_n_4k30_pt;
 extern volatile u32 main_time[9], secondary_time[9], sd_account[2];
 extern volatile short file_handles[4], ts_handle;
 extern volatile unsigned char record_state[];
@@ -41,13 +42,18 @@ static void init_time(volatile u32 *t, u32 scale, u32 ticks, u32 m)
     t[2] = ticks * (m - 1);
 }
 
-/* Armed once per boot by Linux webcam mode via CSI 0x43 = 75..78:
+/* Armed once per boot by Linux webcam mode via CSI 0x43 = 75..81:
  *   75 (0x4b) ->  8 Mbps (legacy compatible)
- *   76 (0x4c) -> 16 Mbps (default)
+ *   76 (0x4c) -> 16 Mbps
  *   77 (0x4d) -> 24 Mbps
- *   78 (0x4e) -> 30 Mbps
- * Mutates only volatile RAM (.data); cleared automatically on reboot/power-off,
- * so TF-card updates and dashcam mode run 100% stock at boot. */
+ *   78 (0x4e) -> 30 Mbps (default in -r15+ webcam.sh; optimal sweet spot)
+ *   79 (0x4f) -> 40 Mbps (experimental; exceeds 38.38 Mbps RPMSG ceiling)
+ *   80 (0x50) -> 45 Mbps (experimental; exceeds 38.38 Mbps RPMSG ceiling)
+ *   81 (0x51) -> 60 Mbps (experimental; exceeds 38.38 Mbps RPMSG ceiling)
+ * Also raises 4K30 GOP N from stock 15 to 30 (with IDR period 30 -> IdrInterval=1),
+ * eliminating the redundant half-GOP non-IDR I-frame at frame 15 while keeping
+ * 1.0 s IDR lock-on. Mutates only volatile RAM (.data); cleared automatically on
+ * reboot/power-off, so TF-card updates and dashcam mode run 100% stock at boot. */
 int arm_4k_mode(int code)
 {
     u32 bps;
@@ -56,11 +62,16 @@ int arm_4k_mode(int code)
     case 0x4c: bps = 16000000u; break;
     case 0x4d: bps = 24000000u; break;
     case 0x4e: bps = 30000000u; break;
+    case 0x4f: bps = 40000000u; break;
+    case 0x50: bps = 45000000u; break;
+    case 0x51: bps = 60000000u; break;
     default:   return 0;
     }
     idle_4k30_wide_flag = 0x00u;
     bitrate_4k30_std = bps;
     bitrate_4k30_pt = bps;
+    gop_n_4k30_std = 30u;
+    gop_n_4k30_pt = 30u;
 #ifndef H4_RTOS_HOST
     __asm__ volatile("dmb sy" ::: "memory");
 #endif

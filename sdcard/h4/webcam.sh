@@ -27,8 +27,8 @@ if ! "$H4HOME/h4dash" --prepare-webcam >> /tmp/hero4-webcam.log 2>&1; then
  exit 1
 fi
 
-arm_code=75
-bitrate_mbps=8
+arm_code=78
+bitrate_mbps=30
 if [ -n "$H4CARD" ] && [ -f "$H4CARD/hero4-bitrate" ]; then
  _bf="$H4CARD/hero4-bitrate"
  set -- $(wc -c < "$_bf" 2>/dev/null)
@@ -39,7 +39,7 @@ if [ -n "$H4CARD" ] && [ -f "$H4CARD/hero4-bitrate" ]; then
   16:2|16:3) arm_code=76; bitrate_mbps=16 ;;
   24:2|24:3) arm_code=77; bitrate_mbps=24 ;;
   30:2|30:3) arm_code=78; bitrate_mbps=30 ;;
-  *) echo "WARN: invalid hero4-bitrate ($_bval, $_bsz B); using default 8 Mbps" >> /tmp/hero4-webcam.log ;;
+  *) echo "WARN: invalid or unsupported hero4-bitrate ($_bval, $_bsz B); using default 30 Mbps (78)" >> /tmp/hero4-webcam.log ;;
  esac
 fi
 
@@ -51,7 +51,7 @@ else
   echo "ERROR: /to_gpnet disappeared before arming; refusing to call libcsi" >> /tmp/hero4-webcam.log
   exit 1
  fi
- # Record pending arming BEFORE sending CSI 0x43=75..78 so an uncertain ACK still
+ # Record pending arming BEFORE sending CSI 0x43=75..81 so an uncertain ACK still
  # blocks dashcam and card-root logging until reboot.
  echo 1 > /tmp/hero4-4k-arming
  echo "webcam: arming 4K ${bitrate_mbps} Mbps via CSI 0x43=$arm_code" >> /tmp/hero4-webcam.log

@@ -41,6 +41,8 @@ class UnifiedRTOSChecks(unittest.TestCase):
         self.assertEqual(self.after[0x402fea0 - BASE], 0x52)
         self.assertEqual(struct.unpack_from('<I', self.after, 0x3eec55c - BASE)[0], 60000000)
         self.assertEqual(struct.unpack_from('<I', self.after, 0x3eec580 - BASE)[0], 60000000)
+        self.assertEqual(struct.unpack_from('<I', self.after, 0x3eec578 - BASE)[0], 15)
+        self.assertEqual(struct.unpack_from('<I', self.after, 0x3eec58c - BASE)[0], 15)
         self.assertEqual(struct.unpack_from('<II', self.after, 0x3eec500 - BASE), (432, 240))
 
         # CSI 0x43 hook and all 5 runtime-gated SD write/erase entries.

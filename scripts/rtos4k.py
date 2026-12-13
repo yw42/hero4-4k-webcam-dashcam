@@ -11,9 +11,10 @@ At boot and on hibernation resume, g_4k_mode (0x040e4f00) is 0:
   - TF-card UPDATE/ flashing, dashcam loop recording, photos, and in-camera
     delete remain fully functional.
 
-When Linux webcam mode sends CSI 0x43 = 75..78 (0x4b..0x4e for 8/16/24/30 Mbps;
-default 76 = 16 Mbps), hook_csi_deep_sleep calls arm_4k_mode(code), which
-updates 4K30 Wide idle/bitrate entries in RW .data, latches g_4k_mode = 1
+When Linux webcam mode sends CSI 0x43 = 75..81 (0x4b..0x51 for 8/16/24/30/40/45/60 Mbps;
+default 78 = 30 Mbps in webcam.sh; 40+ exceeds the 38.38 Mbps single-core RPMSG drain ceiling),
+hook_csi_deep_sleep calls arm_4k_mode(code), which
+updates 4K30 Wide idle/bitrate/GOP-N(15->30) entries in RW .data, latches g_4k_mode = 1
 (until power-off/reboot), and sends CSI 0x4d = 0x344b (13387) ACK back to
 Linux. While armed, all 5 SD write/erase primitives and
 frw_mft_video_record_start immediately return -1, and streaming routes native
@@ -29,14 +30,14 @@ from elftools.elf.elffile import ELFFile
 BASE = 0x03300000
 CODE_START, CODE_END = 0x03A1C6A8, 0x03A1CEA0
 OLD_SLOT_SHA256 = "ac1a6188061d505dc2880922dacc8d4e9808c340a3d5f15dafd86bca32802a61"
-PAYLOAD_SHA256 = "2dd376d0211609668930c0c9262b9cee0d649704ef71dbb99f0afd00ed4713bf"
+PAYLOAD_SHA256 = "a60d8fa6e1ce7f726a1277022ba4c1a0bf26f4ac7807803d695b022519d1c8f9"
 
 G_4K_MODE_ADDR = 0x040E4F00
 TEST_BTREE_ADDR = 0x03A1CF20
 CSI_DEEP_SLEEP_HOOK_ADDR = 0x03A6F304
 CSI_ARM_KEY = 0x43
-CSI_ARM_VALUE = 0x4B      # 75 = 8 Mbps default (75=8M, 76=16M, 77=24M, 78=30M; 16M+ hits gpStream ~9.5M ceiling)
-CSI_ARM_VALUES = (0x4B, 0x4C, 0x4D, 0x4E)
+CSI_ARM_VALUE = 0x4E      # 78 = 30 Mbps default (safe tiers 75..78 = 8/16/24/30M; 79..81 = 40/45/60M experimental, N=30 GOP)
+CSI_ARM_VALUES = (0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50, 0x51)
 CSI_ACK_KEY = 0x4D        # CSI_DEBUG_TESTFLAGS (numeric, non-persistent)
 CSI_ACK_VALUE = 0x344B    # 13387 ('4K')
 

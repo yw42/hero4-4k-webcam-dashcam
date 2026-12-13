@@ -32,18 +32,21 @@
 
 /* CSI 0x43 (CSI_PREVENT_RTOS_DEEP_SLEEP) hook at 0x03a6f304.
  * Replaces: ldrsb r0, [r4] (r4 = p_val, already asserted non-NULL).
- * Values 0x4b..0x4e (75..78) arm 4K no-SD mode with selectable bitrate:
+ * Values 0x4b..0x51 (75..81) arm 4K no-SD mode with selectable bitrate and N=30 GOP:
  *   75 (0x4b) ->  8 Mbps (legacy compatible)
- *   76 (0x4c) -> 16 Mbps (default)
+ *   76 (0x4c) -> 16 Mbps
  *   77 (0x4d) -> 24 Mbps
- *   78 (0x4e) -> 30 Mbps
+ *   78 (0x4e) -> 30 Mbps (default in -r15+ webcam.sh; optimal sweet spot)
+ *   79 (0x4f) -> 40 Mbps (experimental; exceeds 38.38 Mbps RPMSG ceiling)
+ *   80 (0x50) -> 45 Mbps (experimental; exceeds 38.38 Mbps RPMSG ceiling)
+ *   81 (0x51) -> 60 Mbps (experimental; exceeds 38.38 Mbps RPMSG ceiling)
  * All other values (0, 1, etc.) pass through unchanged to stock. */
     .global hook_csi_deep_sleep
 hook_csi_deep_sleep:
     ldrsb r0, [r4]
     cmp   r0, #0x4b
     bxlt  lr
-    cmp   r0, #0x4e
+    cmp   r0, #0x51
     bxgt  lr
     b     arm_4k_mode
 

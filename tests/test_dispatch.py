@@ -138,14 +138,14 @@ class DispatchChecks(unittest.TestCase):
                 f'case "$1" in *h4cam.ko) exit {insmod_rc} ;; esac\nexit 0\n'
             )
             (bin_dir / 'insmod').chmod(0o755)
-            # Stub h4csi supporting ready, wait, set (75..78), and exact check-num
+            # Stub h4csi supporting ready, wait, set (75..81), and exact check-num
             (home / 'h4csi').write_text(
                 '#!/bin/sh\n'
                 f'echo "csi $*" >> "{base}/trace"\n'
                 f'if [ "$1" = wait ]; then exit {wait_rc}; fi\n'
                 f'if [ "$1" = ready ]; then exit {wait_rc}; fi\n'
                 'if [ "$1" = set ] && [ "$2" = 0x43 ]; then\n'
-                f'  case "$3" in 75|76|77|78) echo 1 > "{ram}/rtos_armed" ;; esac\n'
+                f'  case "$3" in 75|76|77|78|79|80|81) echo 1 > "{ram}/rtos_armed" ;; esac\n'
                 '  exit 0\n'
                 'fi\n'
                 'if [ "$1" = check-num ] && [ "$2" = 0x4d ]; then\n'
@@ -186,18 +186,19 @@ class DispatchChecks(unittest.TestCase):
 
     def test_webcam_handshake_strict_gates_both_scripts(self):
         for script_path in ('sdcard/h4/webcam.sh', 'sdcard-diag/h4/webcam.sh'):
-            # Happy path: default 8 Mbps (CSI 0x43=75), prepares BEFORE arming, exact ACK succeeds.
+            # Happy path: default 30 Mbps (CSI 0x43=78), prepares BEFORE arming, exact ACK succeeds.
             rc, trace, no_sd, arming = self._run_webcam_scenario(script_path)
             self.assertEqual(rc, 0, script_path)
             self.assertTrue(no_sd)
             self.assertFalse(arming)
-            self.assertLess(trace.index('dash --prepare-webcam'), trace.index('csi set 0x43 75'))
+            self.assertLess(trace.index('dash --prepare-webcam'), trace.index('csi set 0x43 78'))
             self.assertIn('uvc --4k -p', trace)
 
-            # Selectable hero4-bitrate tiers (8/16/24/30 Mbps -> CSI 0x43=75..78) + invalid fallback to 75.
+            # Selectable safe hero4-bitrate tiers (8/16/24/30 Mbps -> CSI 0x43=75..78);
+            # invalid or over-ceiling (>38.4 Mbps H23) values fall back to default 30 Mbps (78).
             for raw, expected_code in (
-                (b'16\n', '76'), (b'24', '77'), (b'30\n', '78'),
-                (b'16\r\n', '75'), (b'60\n', '75'),
+                (b'8', '75'), (b'16\n', '76'), (b'24', '77'), (b'30\n', '78'),
+                (b'16\r\n', '78'), (b'45\n', '78'), (b'60', '78'),
             ):
                 rc, trace, no_sd, arming = self._run_webcam_scenario(script_path, bitrate_bytes=raw)
                 self.assertEqual(rc, 0, f'{script_path} {raw!r}')
@@ -227,7 +228,7 @@ class DispatchChecks(unittest.TestCase):
             rc, trace, no_sd, arming = self._run_webcam_scenario(script_path, prep_rc=1)
             self.assertEqual(rc, 1)
             self.assertFalse(arming)
-            self.assertNotIn('csi set 0x43 76', trace)
+            self.assertNotIn('csi set 0x43 78', trace)
             self.assertNotIn('csi set 0x43 75', trace)
             self.assertFalse(any(line.startswith('uvc ') for line in trace))
 

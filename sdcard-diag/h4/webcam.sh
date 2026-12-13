@@ -51,8 +51,8 @@ if [ "$rc" != 0 ]; then
   exit 1
 fi
 
-arm_code=75
-bitrate_mbps=8
+arm_code=78
+bitrate_mbps=30
 if [ -n "$H4CARD" ] && [ -f "$H4CARD/hero4-bitrate" ]; then
   _bf="$H4CARD/hero4-bitrate"
   set -- $(wc -c < "$_bf" 2>/dev/null)
@@ -63,7 +63,7 @@ if [ -n "$H4CARD" ] && [ -f "$H4CARD/hero4-bitrate" ]; then
     16:2|16:3) arm_code=76; bitrate_mbps=16 ;;
     24:2|24:3) arm_code=77; bitrate_mbps=24 ;;
     30:2|30:3) arm_code=78; bitrate_mbps=30 ;;
-    *) log "W03e WARN: hero4-bitrate 非法 ($_bval, $_bsz B)，回退默认 8 Mbps (75)" ;;
+    *) log "W03e WARN: hero4-bitrate 非法或超出稳态上限 ($_bval, $_bsz B)，回退默认 30 Mbps (78)" ;;
   esac
 fi
 log "W03f 目标码率 ${bitrate_mbps} Mbps (CSI 0x43=$arm_code)"
