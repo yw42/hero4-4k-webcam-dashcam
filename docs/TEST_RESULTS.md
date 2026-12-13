@@ -154,10 +154,13 @@ UVC 枚举与画面、4K 主码流、逐帧帧率、SD 写入路径追踪、循�
     - **60 Mbps**（`build/logs/r14-60m-gop30-boot/camera-diag.log`）：未过热（`/gp/gpControl/status` `status[6]=0`），开流约 `12.3 s` 后因积压撑爆 RTOS 编码缓冲停流（`no stream`）；
     - **45 Mbps**（`build/logs/r14-45m-gop30-boot/camera-diag.log`）：`dropped=0, ipc_gaps=0, enobufs=0`，但连续 300 帧（53 MB）耗时 `11.70 s` = **`25.64 fps / 38.38 Mbps`**，净积压 `~6.6 Mbps` 约 `32.7 s` 后触发 `status[43]=32` 停流；
     - 结论：单核 ARM Linux 3.8 + RTOS TS/RPMSG 排空极限为 **`38.38 Mbps`**（~3,650 包/秒），**`30 Mbps + N=30 GOP`** 留有 ~22% 余量为最优甜点档，已于 **`-r15`** 设为默认。
+  - **Windows 11 26H2 + OBS Studio 33.0.3（30 Mbps + `N=30`，`-r15` 正式卡）带电池与纯 USB 无电池长稳实测通过（2026-12-13）**：
+    - **第 1 轮（带电池）**：DirectShow 15s 抓流 `56,394,348 B`（**`30.08 Mbps`**，422/422 帧 `3840x2160 High@5.1`，`DECODE_ERRORS=0`，实景 4K 抽帧 `build/logs/g4_win_30m_frame.jpg`）；OBS Studio 33.0.3（`GoPro4K` + NVDEC）连续运行 `17:40:07 → 18:02:29`（~22 分钟，**`39,120` 渲染帧**），稳态 **`29.970 fps`**，开流首 0.6s 锁首 IDR 后全程 `0` 新增解码错，跳过帧 `19/39,120`（桌面息屏/最小化瞬态），日志 `build/logs/win11-obs-30m-gop30-battery-20261213.log` / `win11-obs-30m-gop30-battery-obs-20261213.txt`。
+    - **第 2 轮（拔出电池，纯 USB 供电）**：主机 USB 直接供电自动开机并免驱枚举 `Status: OK`；DirectShow 15s 抓流 `56,250,733 B`（**`30.00 Mbps`**，421/421 帧，`DECODE_ERRORS=0`）；OBS Studio 33.0.3 连续运行 `18:13:50 → 18:37:32`（~24 分钟，23 个 1 分钟采样，**`42,633` 渲染帧**），全程 23/23 采样均为精确 **`29.970 fps`**、**`skipped = 0 / 42,633`（0.000%）**、`0` 新增解码错、`render = 1.21–1.92 ms`、`cpu = 1.84–2.10%`、`mem = 221–280 MB`（无泄漏），全程无掉压重启、无热保护断流、零 SD 写入，日志 `build/logs/win11-obs-30m-gop30-nobat-20261213.log` / `win11-obs-30m-gop30-nobat-obs-20261213.txt`。
 
 ## 可选后续验证项
 
-- 30 Mbps + `N=30`（`-r15` 正式卡）Windows 11 / OBS 实景预览与长时热稳验证、Linux 6.x `uvcvideo` 抽检、双模式 20 次电源循环 / 2 小时热稳耐久及 5 分钟循环录像跨窗覆盖验证。
+- Linux 6.x `uvcvideo` 抽检、双模式 20 次电源循环 / 2 小时热稳耐久及 5 分钟循环录像跨窗覆盖验证。
 
 ---
 

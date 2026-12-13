@@ -22,7 +22,7 @@
 **4K 高码率与方案 1 / 方案 2 完整结论（2026-12-13）**：`h4uvc` 直连内核 Generic Netlink `"streaming"`（D21）+ 方案 2 统一固件 **`build/firmware-unified-20261213-gop30-br60/`**（`camera_firmware.bin` `a63e5845…`，`stream.bin` `a60d8fa6…`）已全部实机刷入并完成阶梯摸顶验收：
 - **30 Mbps + `N=30` GOP 实机完胜**（`-r14` 诊断实测，证据 `build/logs/r14-30m-gop30-boot/` 与 `build/capture/uvc-4k-30m-gop30-r14.h264`）：相机侧 70 s `2,100` 帧稳态 `29.92–30.04 fps / 29.89–30.04 Mbps`（`dropped=0, ipc_gaps=0, enobufs=0`），USB 15 s `436/436` 帧（14/14 严格 30 帧 GOP）VideoToolbox `3840x2160` 零报错硬解；与 30M `N=15` 直接对比，第 15 帧 `528 KB` 冗余非 IDR I 帧完全消除（变为 `107 KB` P 帧），IDR 均值 `+20%`（`514→617 KB`），其余 P 帧 `+13–14%`（`~93→~105 KB`），非 IDR 峰值骤降 74%（`654.7→169.3 KB`）；
 - **精准测出硬件物理排空上限 = `38.38 Mbps`（H23）**：45 Mbps 实测 300 帧（53 MB）耗时 11.70 s = **`25.64 fps / 38.38 Mbps`**（0 丢包，33 s 后积压触发 `status[43]=32` 停流），60 Mbps 约 12 s 积压停流；
-- **最终生产定档（`-r15`）**：最新正式发布卡 **`build/card-unified-20261213-r15/`** 已将**默认 4K 码率设为 30 Mbps（`CSI 0x43=78`）**（`hero4-bitrate` 可选 `8/16/24/30`，超上限值自动回退 30M；使用旧 `firmware-unified-20261212` 固件需在卡根放 `hero4-bitrate=8`）。
+- **最终生产定档（`-r15`）**：最新正式发布卡 **`build/card-unified-20261213-r15/`** 已将**默认 4K 码率设为 30 Mbps（`CSI 0x43=78`）**（`hero4-bitrate` 可选 `8/16/24/30`，超上限值自动回退 30M；使用旧 `firmware-unified-20261212` 固件需在卡根放 `hero4-bitrate=8`）；并已在 Windows 11 26H2 + OBS Studio 33.0.3 上完成带电池 22 分钟（`39,120` 帧）及**拔电池纯 USB 供电 24 分钟（`42,633` 渲染帧、`0/42,633` 跳帧、精确 `29.970 fps`、`1.21–1.92 ms` 渲染、`1.84–2.10%` CPU、DirectShow `30.00 Mbps` `421/421` 帧 0 解码错、零掉压/热断流）**实机长稳验收（日志 `build/logs/win11-obs-30m-gop30-nobat-20261213.log`）。
 
 ---
 

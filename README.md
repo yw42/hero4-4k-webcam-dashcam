@@ -23,7 +23,7 @@
 | **统一 TF-安全双模式固件** | ✅ USB1 来电自动开机（插卡/无卡均验证）；默认启动态保持 100% 原厂 SD 读写能力，**完整保留后续 TF 卡升级与回滚原厂固件能力**（已实测二次 TF 卡刷机通过）；检测到 `UPDATE/` 目录自动跳过自定义服务 |
 | **行车记录仪（`dashcam`）** | ✅ 通过只读 `/dev/mem` 读取 Ambarella A9 硬件 VBUS 寄存器（`VIC_RAW_STA_REG` `0x60003008` bit 0），解决原厂录像暂停充电导致状态误判问题；实测纯电池待机/手动录像零干扰、USB 自动开录、手动按停不抢录、断电 3 秒停录封包 + 空闲 2 秒安全关机全部通过 |
 | **4K30 免驱摄像头（`webcam`）** | ✅ 运行时按 `CSI 0x43=75 → 0x4d=13387` 精确握手锁存本次开机周期的 RTOS 禁写门控（5 个 SD 写/擦除入口与录卡入口均 fail-closed），4K 主编码器直出 UVC 1.1 bulk，**零视频/零日志写卡**（诊断日志仅驻留 `/tmp` 并经 `169.254.77.1:2324` 只读访问） |
-| **Windows 11 + OBS 实机验收** | ✅ 修复 UVC 1.1 Processing Unit 描述符（12 B 补齐 `bmVideoStandards`）与 `ambarella_udc` bulk 重开卡死后：Windows 11 自带 `usbvideo.inf` 免驱枚举 `Status: OK`；**10 分钟稳态测试 17,985 帧 / 29.975 fps / 7.99 Mbps / 0 解码错**；**OBS Studio 33.0.3 NVDEC 硬件解码 29.970 fps / 0 跳帧 / 1.5–2.0% CPU**；**10/10 连续开关流 + 选择性挂起恢复零卡死**；纯电池开机零干扰、拔线 3 秒安全关机 |
+| **Windows 11 + OBS 实机验收** | ✅ 修复 UVC 1.1 Processing Unit 描述符（12 B 补齐 `bmVideoStandards`）与 `ambarella_udc` bulk 重开卡死后：Windows 11 自带 `usbvideo.inf` 免驱枚举 `Status: OK`；**30 Mbps `N=30` 无电池纯 USB 供电 OBS Studio 33.0.3 24 分钟长稳实测：42,633 帧 / 精确 29.970 fps / 0 跳帧 / 1.21–1.92 ms 渲染 / 1.84–2.10% CPU / DirectShow 30.00 Mbps 零解码错**（另有带电池 22 分钟 39,120 帧与 8 Mbps 10 分钟 17,985 帧）；**10/10 连续开关流 + 选择性挂起恢复零卡死**；纯电池开机零干扰、拔线 3 秒安全关机 |
 | **macOS 实机验收** | ✅ 实测 `1d6b:0104` 单档 `3840×2160 @ 29.97 fps` 协商、300/300 帧 VideoToolbox 硬解零报错、4K 会话前后 SD 卡零写入比对通过 |
 | **无卡 USB 底层救砖** | ✅ 已在实体 Windows 11 主机经 Ambarella USB 底层模式（`4255:0009`）+ USB 以太网完成全 9 分区擦写与 SHA256 回读核验，约 3 分钟可恢复原厂系统（见 [docs/USB_RECOVERY_GUIDE.md](docs/USB_RECOVERY_GUIDE.md)） |
 
