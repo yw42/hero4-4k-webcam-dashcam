@@ -17,9 +17,12 @@
 
 ## 1. 一句话现状
 
-统一 TF-安全双模式固件（`build/firmware-unified-20261212/`）与最新正式卡包（`build/card-unified-20261212-r9/`，循环录像窗口为 5 分钟 `setting 6=1`）已于 2026-12-12 **完成全部核心目标与 OBS 实景预览验收**：阶段 1（TF 二次刷机 + USB1 自动开机）、阶段 2（硬件 VBUS 行车记录 + 断电 3s 停录安全关机）、4K A1–A5（Windows 11 原生 `usbvideo.inf` 免驱 60 秒与 10 分钟 17,985 帧零解码报错稳态）、**OBS Studio 33.0.3 4K30 NVDEC 实景预览（29.970 fps / 0 跳帧）**、以及 `-r8` Windows 10/10 开关流/挂起恢复零卡死、纯电池开机零干扰与拔线 3s 自动关机。可选后续仅剩 Linux `uvcvideo` 抽检与 2 小时耐久。
+统一 TF-安全双模式固件（`build/firmware-unified-20261212/` 与多档码率版 `build/firmware-unified-20261212-br16/`）与正式卡包（`-r9` 实机全量验收，`-r12` 为当前最新正式卡包，循环录像窗口为 5 分钟 `setting 6=1`）已于 2026-12-12 **完成全部核心目标与 OBS 实景预览验收**：阶段 1（TF 二次刷机 + USB1 自动开机）、阶段 2（硬件 VBUS 行车记录 + 断电 3s 停录安全关机）、4K A1–A5（Windows 11 原生 `usbvideo.inf` 免驱 60 秒与 10 分钟 17,985 帧零解码报错稳态）、**OBS Studio 33.0.3 4K30 NVDEC 实景预览（29.970 fps / 0 跳帧）**、以及 `-r8` Windows 10/10 开关流/挂起恢复零卡死、纯电池开机零干扰与拔线 3s 自动关机。可选后续仅剩 Linux `uvcvideo` 抽检与 2 小时耐久。
 
-**4K 多档码率实机结论（2026-12-12，已 A/B 实测结案）**：已实机刷入 `build/firmware-unified-20261212-br16/`（`2542262d…`），证实 16 Mbps 撞到原厂 `gpStream` ~9.0–9.5 Mbps / 24.1 fps 吞吐上限（见 `docs/DECISIONS_AND_DEAD_ENDS.md` H22），同固件+同卡切 `hero4-bitrate=8`（`75`）立刻通过。最新 `-r12` 卡包已将默认恢复为 **8 Mbps（`75`）**，同时兼容新旧统一固件。
+**4K 高码率与方案 1 / 方案 2 完整结论（2026-12-13）**：`h4uvc` 直连内核 Generic Netlink `"streaming"`（D21）+ 方案 2 统一固件 **`build/firmware-unified-20261213-gop30-br60/`**（`camera_firmware.bin` `a63e5845…`，`stream.bin` `a60d8fa6…`）已全部实机刷入并完成阶梯摸顶验收：
+- **30 Mbps + `N=30` GOP 实机完胜**（`-r14` 诊断实测，证据 `build/logs/r14-30m-gop30-boot/` 与 `build/capture/uvc-4k-30m-gop30-r14.h264`）：相机侧 70 s `2,100` 帧稳态 `29.92–30.04 fps / 29.89–30.04 Mbps`（`dropped=0, ipc_gaps=0, enobufs=0`），USB 15 s `436/436` 帧（14/14 严格 30 帧 GOP）VideoToolbox `3840x2160` 零报错硬解；与 30M `N=15` 直接对比，第 15 帧 `528 KB` 冗余非 IDR I 帧完全消除（变为 `107 KB` P 帧），IDR 均值 `+20%`（`514→617 KB`），其余 P 帧 `+13–14%`（`~93→~105 KB`），非 IDR 峰值骤降 74%（`654.7→169.3 KB`）；
+- **精准测出硬件物理排空上限 = `38.38 Mbps`（H23）**：45 Mbps 实测 300 帧（53 MB）耗时 11.70 s = **`25.64 fps / 38.38 Mbps`**（0 丢包，33 s 后积压触发 `status[43]=32` 停流），60 Mbps 约 12 s 积压停流；
+- **最终生产定档（`-r15`）**：最新正式发布卡 **`build/card-unified-20261213-r15/`** 已将**默认 4K 码率设为 30 Mbps（`CSI 0x43=78`）**（`hero4-bitrate` 可选 `8/16/24/30`，超上限值自动回退 30M；使用旧 `firmware-unified-20261212` 固件需在卡根放 `hero4-bitrate=8`）。
 
 ---
 
@@ -28,7 +31,7 @@
 ### 2.1 目标
 
 1. **主目标：4K USB 摄像头。** 相机原生 4K 主编码器 → 内存 TS → UVC bulk 端点，
-   目标 3840×2160、30000/1001 fps（29.97，30p 档）、8 Mbps H.264 High profile（`-br16` 支持 `75..78` 实验选档，实机证实 `gpStream` 上限约 ~9.5 Mbps，默认与生产档位保持 8 Mbps），主机用原生 UVC + OBS 直接可选。
+   目标 3840×2160、30000/1001 fps（29.97，30p 档）、H.264 High profile（`-gop30-br60` + `-r15` 默认 **30 Mbps + `N=30` GOP**，可选 `8/16/24/30 Mbps`，均已实机端到端零丢包硬解；物理上限实测 `38.38 Mbps`），主机用原生 UVC + OBS 直接可选。
 2. **副目标：行车记录（dashcam）。** 5 分钟循环录像（`setting 6=1`；`-r4` 阶段曾实测 20 分钟档）、断电 3 秒停录并安全关机、恢复供电则续录。
 3. **共同约束：不破坏原厂可用性**，且 4K 全程不写 SD 卡。
 
@@ -114,7 +117,7 @@ frame 1 = 1920×1080 @29.97，frame 2 = 1280×720 @29.97。**这两档与实际�
 | 原厂 mount 钩子被替换为 `[ -f $2/h4.sh ] && sh $2/h4.sh &`，同一个挂载可能**触发两次** | 实机日志（两次间隔 15 秒） |
 | `h4.sh` 用 `/tmp/hero4-mode.lock` 做单实例；锁内写 pid，持有者已死则接管 | `sdcard/h4.sh` |
 | 挂载瞬间调用 `h4csi set 0x43 1` 会 `gpMbox_txopen ENOENT` → assert → **整个进程组消失** | 2026-10-17 轮次 6、2026-10-18、2026-10-19 各一次 |
-| `h4csi`/`h4dash` 现已通过 `mq_open("/to_gpnet", O_WRONLY \| O_NONBLOCK)` 前置探活；`webcam.sh` 先 `h4csi wait 30` 再发 `CSI 0x43=75` 武装 4K 并轮询确认 `CSI 0x4d=13387` | `src/h4csi/h4csi.c`、`sdcard/h4/webcam.sh`（离线已测，实机未测） |
+| `h4csi`/`h4dash` 现已通过 `mq_open("/to_gpnet", O_WRONLY \| O_NONBLOCK)` 前置探活；`webcam.sh` 先 `h4csi wait 30` 再发 `CSI 0x43=75` 武装 4K 并轮询确认 `CSI 0x4d=13387` | `src/h4csi/h4csi.c`、`sdcard/h4/webcam.sh`（2026-12-12 实机通过） |
 
 ### 5.3 UVC 链路（全部实机通过）
 

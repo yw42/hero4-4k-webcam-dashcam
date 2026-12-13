@@ -697,7 +697,7 @@
           <rect x="48" y="48" width="104" height="82" rx="4" fill="#b7c2b0" stroke="#15171a" stroke-width="2"/>
           <text id="lcd-top" x="56" y="68" font-family="ui-monospace, monospace" font-size="11" font-weight="600" fill="#182018">USB UVC · 0 SD</text>
           <text id="lcd-main" x="56" y="97" font-family="ui-monospace, monospace" font-size="22" font-weight="700" fill="#121812">4K 30</text>
-          <text id="lcd-sub" x="56" y="118" font-family="ui-monospace, monospace" font-size="11" fill="#1f2a1f">WIDE · 8.0 Mbps</text>
+          <text id="lcd-sub" x="56" y="118" font-family="ui-monospace, monospace" font-size="11" fill="#1f2a1f">WIDE · 30 Mbps</text>
           <!-- Status LEDs -->
           <circle id="led-rec" cx="62" cy="148" r="5" fill="#e03131"/>
           <text id="led-label" x="74" y="152" font-family="ui-monospace, monospace" font-size="10" fill="#a9b0ba">UVC STREAM</text>
@@ -768,7 +768,7 @@
               <div>
                 <h3>原生 4K30 零写卡直出，Windows 11 / OBS 插线即用</h3>
                 <p>
-                  传统 USB 预览只能拿到低分辨率副码流（848×480）。本方案在插电进入 <code>webcam</code> 模式时，由 Linux 通过 <code>CSI 0x43=75</code> 运行时武装 RTOS（严格校验 4 字节确认码 <code>CSI 0x4d=13387</code>），将 4K30 Wide 主编码器输出直接送入内存 MPEG-TS 缓冲，经自研 UVC 1.1 Bulk 驱动输出到电脑。
+                  传统 USB 预览只能拿到低分辨率副码流（848×480）。本方案在插电进入 <code>webcam</code> 模式时，由 Linux 通过 <code>CSI 0x43=78</code>（默认 30 Mbps，可选 8/16/24/30）运行时武装 RTOS 并切换 <code>N=30</code> 单 I 帧 GOP（严格校验 4 字节确认码 <code>CSI 0x4d=13387</code>），绕过原厂 <code>gpStream</code> 直连内核 Generic Netlink <code>"streaming"</code> 通道，经自研 UVC 1.1 Bulk 驱动输出到电脑。
                 </p>
                 <ul class="check-list">
                   <li><span class="check-dot" aria-hidden="true"></span><span><strong>系统自带免驱</strong>：修复 UVC 1.1 12 字节 Processing Unit 描述符后，Windows 11 直接由 <code>usbvideo.inf</code> 驱动启动，OBS / DirectShow 自动识别 <code>3840×2160 @ 29.97 BT.709</code>。</span></li>
@@ -778,7 +778,7 @@
               </div>
               <div class="spec-box">
                 <div class="spec-row"><span class="spec-k">分辨率 / 帧率</span><span class="spec-v">3840×2160 @ 29.97</span></div>
-                <div class="spec-row"><span class="spec-k">编码 / 码率</span><span class="spec-v">H.264 High · 8.0 Mbps</span></div>
+                <div class="spec-row"><span class="spec-k">编码 / 码率</span><span class="spec-v">H.264 High · 30 Mbps (N=30)</span></div>
                 <div class="spec-row"><span class="spec-k">色彩空间</span><span class="spec-v">Rec.709 (BT.709)</span></div>
                 <div class="spec-row"><span class="spec-k">OBS 实测渲染</span><span class="spec-v">1.7–2.2 ms · 0 跳帧</span></div>
                 <div class="spec-row"><span class="spec-k">TF 卡写入</span><span class="spec-v">0 B（硬拦截）</span></div>
@@ -857,7 +857,7 @@
 
           <rect x="28" y="58" width="150" height="58" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.16)"/>
           <text x="103" y="82" text-anchor="middle" font-size="13" font-weight="600" fill="#141517">4K30 主编码器</text>
-          <text x="103" y="101" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#4e535c">3840×2160 · 8 Mbps</text>
+          <text x="103" y="101" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#4e535c">3840×2160 · 30M N=30</text>
 
           <rect x="220" y="58" width="154" height="58" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.16)"/>
           <text x="297" y="82" text-anchor="middle" font-size="13" font-weight="600" fill="#141517">内存 MPEG-TS</text>
@@ -869,15 +869,15 @@
           <rect x="28" y="142" width="346" height="84" rx="6" fill="rgba(201,42,42,0.06)" stroke="rgba(201,42,42,0.35)" stroke-dasharray="4 3"/>
           <text x="40" y="165" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600" fill="#c92a2a">运行时写卡总闸 (g_4k_mode @ 0x040e4f00)</text>
           <text x="40" y="187" font-size="11" fill="#4e535c">• 默认 0：SD 写/擦除与录像全走原厂（TF 刷机/dashcam 正常）</text>
-          <text x="40" y="208" font-size="11" fill="#4e535c">• CSI 0x43=75 锁存 1：5 路写卡门返回 -1，仅走内存 TS 推流</text>
+          <text x="40" y="208" font-size="11" fill="#4e535c">• CSI 0x43=75..78 锁存 1：5 路写卡门返回 -1，仅走内存 TS</text>
 
           <!-- Linux Domain -->
           <rect x="424" y="16" width="320" height="228" rx="8" fill="#f6f5f0" stroke="rgba(20,21,23,0.18)"/>
           <text x="440" y="40" font-family="ui-monospace, monospace" font-size="12" font-weight="600" fill="#141517">Linux 3.8 核 · 内存运行</text>
 
           <rect x="440" y="58" width="128" height="58" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.16)"/>
-          <text x="504" y="82" text-anchor="middle" font-size="13" font-weight="600" fill="#141517">gpStream + h4uvc</text>
-          <text x="504" y="101" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#4e535c">UDP TS 解复用/校验</text>
+          <text x="504" y="82" text-anchor="middle" font-size="13" font-weight="600" fill="#141517">h4uvc (Netlink)</text>
+          <text x="504" y="101" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#4e535c">8M 直连缓冲 / TS 拆包</text>
 
           <rect x="598" y="58" width="130" height="58" rx="6" fill="#ffffff" stroke="rgba(20,21,23,0.16)"/>
           <text x="663" y="82" text-anchor="middle" font-size="13" font-weight="600" fill="#141517">h4cam + UDC</text>
@@ -936,10 +936,10 @@
           </p>
         </article>
         <article class="story-card">
-          <div class="story-num">04 / 码率上限与硬件 VBUS</div>
-          <h3>摸清 <code>gpStream</code> ~9.5 Mbps 物理天花板，稳妥定档 8 Mbps</h3>
+          <div class="story-num">04 / 码率破壁与 GOP 调优</div>
+          <h3>绕过 <code>gpStream</code> 9.5M 墙，直连 Netlink + <code>N=30</code> 达 30 Mbps</h3>
           <p>
-            实机刷入多档码率固件验证 16 Mbps：即便未开 USB 且内核 UDP 缓冲提至 4 MiB，原厂 <code>gpStream</code> 搬运进程极限仍停在 ~9.0–9.5 Mbps / 24.1 fps；切回 8 Mbps 立刻恢复 29.97 fps 零丢帧。同时通过硬件寄存器 <code>0x60003008</code> 解决了录像暂停充电导致的状态误判。
+            反汇编证实原厂 <code>libgpipc.so</code> 硬编码 128 KiB 缓冲且 <code>gpStream</code> 每 513 包同步写 <code>/dev/kmsg</code>，把码率死卡在 ~9.5 Mbps。改为 <code>h4uvc</code> 直连内核 Generic Netlink（8 MiB 缓冲）并在武装时将 RTOS <code>N</code> 从 15 调至 30 消除第 15 帧 528 KB 冗余 I 帧后，30 Mbps 零丢包全帧硬解通过；实测单核 RPMSG 物理排空极限为 38.38 Mbps，默认稳妥定档 30 Mbps。
           </p>
         </article>
       </div>
@@ -947,7 +947,7 @@
 
     <!-- Hardware Verification Table -->
     <section id="benchmarks">
-      <h2>实机验收记录（2026-12-12）</h2>
+      <h2>实机验收记录（2026-12-12 / 12-13）</h2>
       <p class="section-desc">
         所有指标均来自实体 GoPro HERO4 Black + macOS / Windows 11 26H2（i5-13490F + RTX 3060 Ti）实机测试与归档日志，无模拟或推断数据。
       </p>
@@ -1007,9 +1007,15 @@
               <td><span class="status-pill">PASS</span></td>
             </tr>
             <tr>
-              <th scope="row">16 Mbps 高码率极限 A/B 实测</th>
-              <td>-br16 固件 · 16M vs 8M</td>
-              <td class="mono-cell">16M 撞原厂 gpStream ~9.0–9.5 Mbps / 24.1 fps 上限；同固件切 8M 立即恢复正常，生产默认定档 8M</td>
+              <th scope="row">直连 Netlink 高码率 + N=30 GOP 实测</th>
+              <td>-gop30-br60 · 16/24/30M</td>
+              <td class="mono-cell">30 Mbps + N=30 相机侧 70s 2,100 帧零丢包；USB 436/436 帧 VideoToolbox 零错硬解，第 15 帧冗余 I 帧消除（528→107 KB），P 帧均值 ~105 KB（原 8M 的 5 倍）</td>
+              <td><span class="status-pill">PASS</span></td>
+            </tr>
+            <tr>
+              <th scope="row">45 / 60 Mbps 物理上限摸顶实测</th>
+              <td>-gop30-br60 · 45M &amp; 60M</td>
+              <td class="mono-cell">45M 实测 25.64 fps = 38.38 Mbps（ipc_gaps=0），精确测出单核 ARM/RPMSG 排空上限 38.38 Mbps；默认定档 30 Mbps（留 22% 安全余量）</td>
               <td><span class="status-pill status-limit">已定界</span></td>
             </tr>
           </tbody>
@@ -1068,7 +1074,7 @@
         if (isCam) {
           lcdTop.textContent = 'USB UVC · 0 SD';
           lcdMain.textContent = '4K 30';
-          lcdSub.textContent = 'WIDE · 8.0 Mbps';
+          lcdSub.textContent = 'WIDE · 30 Mbps';
           ledLabel.textContent = 'UVC STREAM';
           deviceFile.textContent = 'hero4-mode = webcam';
         } else {

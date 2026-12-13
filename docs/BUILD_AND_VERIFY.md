@@ -92,7 +92,7 @@ for f in sdcard/h4.sh sdcard/h4/*.sh sdcard-diag/h4.sh sdcard-diag/h4/*.sh; do s
 bash scripts/run_checks.sh /path/to/stock-UPDATE.zip
 ```
 
-包含：`dashcam_test`、`rtos4k_test`、`uvc_video_test`（三个 C 测试，开 ASan/UBSan）、
+包含：`dashcam_test`、`rtos4k_test`、`uvc_video_test`、`gp_ipc_test`（四个 C 测试，开 ASan/UBSan）、
 `unittest discover`、全部 shell 语法检查、`verify_build.py`。
 
 > 原厂 zip **不在仓库内**；`patch-manifest.json` 记录的 `input_zip_sha256` 是
@@ -112,7 +112,7 @@ python3 scripts/assemble_card.py build/card-<新名>
 python3 scripts/make_diag_card.py build/card-diag-<新名>
 ```
 
-4K 码率档位：卡根可放 `hero4-bitrate`（内容精确为 `8`/`16`/`24`/`30`，可带单个 LF），缺失或非法回退 16 Mbps。`-r10` 及以后卡包要求 `-br16` 及以后固件。
+4K 码率档位：`-r15` 默认 **30 Mbps**（`CSI 0x43=78`，要求 `-br16` 或 `-gop30-br60` 固件）；卡根可放 `hero4-bitrate`（内容精确为 `8`/`16`/`24`/`30`，可带单个 LF），缺失、非法或超物理上限（`38.38 Mbps`，H23）均回退 **30 Mbps**（使用最早版 `firmware-unified-20261212` 固件时请在卡根放 `hero4-bitrate=8`）。
 
 规则：
 
@@ -260,7 +260,7 @@ ffprobe -v error -count_frames -select_streams v:0 \
 .venv/bin/python scripts/fetch_camera_log_macos.py --host 169.254.77.1 --all --out build/logs/<日期>
 ```
 
-前提：`h4uvc` 已起日志服务（`h4uvc.c:760` 会打印 `log server on :2324`），且主机侧 `usb0`
+前提：`h4uvc` 已起日志服务（`h4uvc.c` 会打印 `log server on :2324`），且主机侧 `usb0`
 对端已拿到 `169.254.x.x` 地址。取不到时先 `ifconfig` 看有没有链路本地地址。
 
 ---

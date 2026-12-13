@@ -132,4 +132,4 @@ libcsi 导出签名由 REA `csi_get` 确认，证据 `ev_4f1edf18717d89c5f7e6290
 | 原厂 HTTP API 成功响应格式 | `libgpCtrlD.so` `_Z22http_output_empty_json` `0x24448`（`.rodata` `0x2c63c: "{}\n"`）、`cgi-bin/gpControl` `0xbd44..0xbd74` | `/setting/*` 与 `/command/*` 成功返回 `HTTP 200 {}\n`，`/execute?*` 返回 `{"status":"0"}`（字符串），错误带 `"gperr"` 或非 200 |
 | `libcsi.so` mqueue 机制 | `libcsi.so` `gpMbox_txopen` `0x43dc`（`DT_NEEDED: librt.so.1`） | 直接调用 `mq_open("/to_gpnet", O_WRONLY)`；用户态工具可先用 `mq_open("/to_gpnet", O_WRONLY \| O_NONBLOCK)` 安全探活而不触发 assert |
 
-当前统一 TF-安全双模式固件主产物 `build/firmware-unified-20261212/UPDATE/camera_firmware.bin` SHA-256：`372a6d51d80b10f0da7ea60e26b24bdefdab25f80f33769126c67777f3155209`（离线校验全绿，**尚未实机刷入验证**）。
+统一 TF-安全双模式固件（`build/firmware-unified-20261212/` SHA-256 `372a6d51…` 与后续多档码率版 `build/firmware-unified-20261212-br16/` SHA-256 `2542262d…`）已于 2026-12-12 实机刷入并通过阶段 1–4 全部核心验收（详见 `docs/TEST_RESULTS.md`）。

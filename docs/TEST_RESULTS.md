@@ -116,9 +116,48 @@ UVC 枚举与画面、4K 主码流、逐帧帧率、SD 写入路径追踪、循�
   - 在 Windows 11 26H2（i5-13490F / NVIDIA RTX 3060 Ti）测试机静默安装 **OBS Studio 33.0.3**，创建 `GoPro4K` 配置（`3840x2160 @ 30000/1001`、NV12、Rec.709 Partial）与 `GoPro HERO4 4K`（`dshow_input`，Device Default + NVDEC 硬件解码）。
   - 日志（`build/logs/win11-obs-33-4k-preview-20261212.log`）确认 `win-dshow` 直接协商 `3840x2160 / 29.97 fps (interval 333667) / H264 / hardware decode: enabled`，首 ~2.3s 等待首个完整 IDR 锁定后全程零解码报错；通过本地 OBS WebSocket 实测 **`videoActive=true`、`sourceWidth=3840 / sourceHeight=2160`、`activeFps=29.970`、`averageFrameRenderTime=1.72–2.24 ms`、`renderSkippedFrames=0 / 374`、`cpuUsage=1.46–1.99%`**，相隔 5 秒两帧 SHA256 动态刷新，抓取原生 `3840x2160` 渲染画面目视锐利清晰无花屏。
 
+## 方案 1（`h4uvc` 直连内核 Generic Netlink `"streaming"`，`-r13`）离线与 16 / 24 / 30 Mbps 全档位实机验证记录（2026-12-13）
+
+- **改动范围（免重刷固件）**：新增 [src/h4uvc/gp_ipc.h](../src/h4uvc/gp_ipc.h) 与 [src/h4uvc/gp_ipc.c](../src/h4uvc/gp_ipc.c)，在 [src/h4uvc/h4uvc.c](../src/h4uvc/h4uvc.c) 中默认直连内核 Generic Netlink `"streaming"` 通道（4 MiB `SO_RCVBUF` 内核翻倍至 8 MiB、自提 `nice -20`、清理残留 `gpStream`、每轮最多 64 包非阻塞排空、统计 `ipc_gaps`/`enobufs`/实时 fps & Mbps，并保留 `--gpstream` / `H4UVC_TRANSPORT=gpstream` 供 A/B 对照）。
+- **离线验证结果**：
+  - 宿主机 C ASan/UBSan（`-Wall -Wextra -Werror`）：`dashcam_test`、`rtos4k_test`、`uvc_video_test`、新增 [tests/gp_ipc_test.c](../tests/gp_ipc_test.c) **4/4 全绿通过**；
+  - Docker `hero4-build` Linux 宿主测试：`scripts/check_uvc_control.sh` 通过；
+  - ARM 交叉编译：`build/tools/h4uvc`（42,844 B，SHA256 `00445698378a8483403d2f19855f7dfcb301b7840314246151397f1b138add7b`），`scripts/verify_build.py` **零缺失符号 / 零错误 vermagic / glibc 兼容（≤2.17）**；
+  - Python 单测与 Shell 语法：`test_dispatch`、`test_firmware`、`test_rtos4k` **22/22 通过**，全部 `scripts/*.sh`、`sdcard/`、`sdcard-diag/` 语法通过（`test_usb_backup.py` 因当前宿主机 `127.0.0.1:2324` 端口被其他进程占用未能绑定，与本次改动无关）；
+  - 新组装卡包：`build/card-unified-20261213-r13/` 与 `build/card-diag-unified-20261213-r13/`。
+- **16 / 24 / 30 Mbps 实机端到端全部通过（2026-12-13，`-br16` 固件 `2542262d…` + `card-diag-unified-20261213-r13`）**：
+  - **16 Mbps（`hero4-bitrate=16`, `CSI 0x43=76`）**：
+    - 相机侧（`build/logs/r13-16m-boot/camera-diag.log`）：`direct gp_ipc netlink ready: family=23 pid=768 rcvbuf=8388608`；130 s 接收 **`3,900` 帧（`247 MB`）**，稳态 **`29.97–30.01 fps / 15.96–16.06 Mbps`**，**`dropped=0, ipc_gaps=0, enobufs=0`**；
+    - macOS USB UVC bulk（`build/capture/uvc-4k-16m-r13.h264`，`29,885,261 B`）：15.0 s 实抓 **`447` 完整帧 / `29.78 fps` / `15.93 Mbps`**，15/15 完整 IDR（IDR 均值 `426.9 KB`、最大 `452.2 KB`，半 GOP I 帧最大 `463.9 KB`，P 帧均值 `52.6 KB`）；Apple VideoToolbox **`447/447` 完整帧（`3840x2160`）零报错硬解**；且会话后检卡无 `h4-diag.log`、无 `DCIM` 写入。
+  - **24 Mbps（`hero4-bitrate=24`, `CSI 0x43=77`）**：
+    - 相机侧（`build/logs/r13-24m-boot/camera-diag.log`）：60 s 接收 **`1,800` 帧（`171 MB`）**，稳态 **`29.94–30.00 fps / 23.97–24.00 Mbps`**，**`dropped=0, ipc_gaps=0, enobufs=0`**；
+    - macOS USB UVC bulk（`build/capture/uvc-4k-24m-r13.h264`，`43,476,010 B`）：15.1 s 实抓 **`435` 完整帧**（首 ~0.5 s IDR 锁帧后每 2.0 s 严格 `+60` 帧 = `30.00 fps` / 稳态 `~24.0 Mbps`），15/15 完整 IDR（IDR 均值 `530.7 KB`、最大 `542.4 KB`，P 帧均值 `81.9 KB`）；Apple VideoToolbox **`435/435` 完整帧（`3840x2160`）零报错硬解**。
+  - **30 Mbps（`hero4-bitrate=30`, `CSI 0x43=78`）**：
+    - 相机侧（`build/logs/r13-30m-boot/camera-diag.log`）：70 s 接收 **`2,100` 帧（`250 MB`）**，稳态 **`29.97–30.01 fps / 29.96–30.05 Mbps`**，**`dropped=0, ipc_gaps=0, enobufs=0`**；
+    - macOS USB UVC bulk（`build/capture/uvc-4k-30m-r13.h264`，`54,027,156 B`）：15.0 s 实抓 **`432` 完整帧**（首 ~0.6 s 锁帧后稳态 `~30.0 fps / ~30.0 Mbps`），连续 14 个 GOP 长度严格全为 `30`（`[30]*14`），IDR 均值 `510.0 KB`、最大 `599.0 KB`，半 GOP I 帧最大 **`654.7 KB`**，P 帧均值 **`107.9 KB`**（原 8 Mbps 的 5 倍以上）；Apple VideoToolbox **`432/432` 完整帧（`3840x2160`）零报错硬解**（三档采集文件末尾均各含 1 个 15.0 s 定时器截断在首个 `16,382 B` bulk 包的未完结尾帧，属 `uvc_raw_macos.py` 正常收尾）。
+
+## 方案 2（RTOS 4K30 GOP `N=30` + 摸顶 45 / 60 Mbps + 默认定档 30 Mbps，`-gop30-br60` + `-r14/-r15`）实机验证记录（2026-12-13）
+
+- **改动范围**：
+  - RTOS 载荷（[src/rtos4k/stream.ld](../src/rtos4k/stream.ld)、[gates.S](../src/rtos4k/gates.S)、[stream.c](../src/rtos4k/stream.c)）：`hook_csi_deep_sleep` 接受 `CSI 0x43 = 75..81`（`0x4b..0x51` → `8/16/24/30/40/45/60 Mbps`），`arm_4k_mode()` 运行时同步将易失 RAM 4K30 GOP `N`（`0x03eec578` / `0x03eec58c`）由原厂 `15` 调为 `30`（`IdrInterval = 30/30 = 1`，消除第 15 帧冗余非 IDR I 帧，保持原厂 CBR `0x03eec57c = 0`；冷启动与 dashcam/TF 刷机仍保持原厂 `15` 与 `60 Mbps`）。
+  - 驱动与脚本：[src/h4cam/h4cam.c](../src/h4cam/h4cam.c) 将 4K `dwMaxBitRate` 上调至 `60 Mbps`（`h4cam.ko` `8ebf1459…`）；`-r14` 诊断脚本用于摸顶 30/45/60 Mbps，最终正式版 **`-r15`**（`build/card-unified-20261213-r15/` 与 `build/card-diag-unified-20261213-r15/`）将**默认码率定档为 30 Mbps（`CSI 0x43=78`）**并仅放行稳态档位 `8/16/24/30`（非法或超物理上限自动回退 30 Mbps）。
+- **离线验证与产物**：
+  - 反汇编复核 `build/rtos4k/stream.elf`（`1,468 B` ≤ `2,040 B` 槽位，SHA256 `a60d8fa6e1ce7f726a1277022ba4c1a0bf26f4ac7807803d695b022519d1c8f9`）；
+  - 统一固件 `build/firmware-unified-20261213-gop30-br60/`：`camera_firmware.bin` SHA256 `a63e5845c9315d139cda4868be3e170d1ecdd6fa615042f6c6f51d25db056e90`、`camera_loaders.bin` `d98d52b1…`、`hd4_update.txt` `8954f40f…`（`tf_card_update_safe: true`，**已实机 TF 卡刷入并通过，相机自动清理 `UPDATE/`**）；
+  - 4 项 C ASan/UBSan、22 项 Python 单测（含 `-r15` 默认 30 Mbps 与超上限回退校验）、全部 Shell 语法及 `verify_build.py` **全绿通过**。
+- **实机验证结果（2026-12-13）**：
+  - **30 Mbps + `N=30` GOP 端到端通过（与 `N=15` 直接 A/B 对比）**：
+    - 相机侧（`build/logs/r14-30m-gop30-boot/camera-diag.log`）：`CSI 0x43=78 → 0x4d=13387 ok`，70 s 接收 **`2,100` 帧（`250 MB`）**，稳态 **`29.92–30.04 fps / 29.89–30.04 Mbps`**，**`dropped=0, ipc_gaps=0, enobufs=0`**；
+    - USB 2.0 Bulk 采集与硬解（`build/capture/uvc-4k-30m-gop30-r14.h264`，`52.25 MB`）：15.0 s 实抓 **`436` 完整帧**，连续 14 个 GOP 严格全为 `30` 帧，Apple VideoToolbox **`436/436` 完整帧（`3840x2160`）零报错硬解**；
+    - 逐帧分布对比同码率 30M `N=15`（`uvc-4k-30m-r13.h264`）：第 0 帧 IDR 均值 `514 KB → 617 KB`（**+20.0%**）、第 15 帧 `528 KB` 冗余非 IDR I 帧彻底消除变为 **`107 KB`** 普通 P 帧、其余 P 帧均值 `~93 KB → ~105 KB`（**+13–14%**，最低 `67.2 → 86.6 KB`）、非 IDR 单帧最大峰值 `654.7 KB → 169.3 KB`（**-74%**）；会话后检卡零 `h4-diag.log`、零视频写卡。
+  - **60 Mbps 与 45 Mbps 摸顶测试 → 精准测出硬件物理上限 `38.38 Mbps`（H23）**：
+    - **60 Mbps**（`build/logs/r14-60m-gop30-boot/camera-diag.log`）：未过热（`/gp/gpControl/status` `status[6]=0`），开流约 `12.3 s` 后因积压撑爆 RTOS 编码缓冲停流（`no stream`）；
+    - **45 Mbps**（`build/logs/r14-45m-gop30-boot/camera-diag.log`）：`dropped=0, ipc_gaps=0, enobufs=0`，但连续 300 帧（53 MB）耗时 `11.70 s` = **`25.64 fps / 38.38 Mbps`**，净积压 `~6.6 Mbps` 约 `32.7 s` 后触发 `status[43]=32` 停流；
+    - 结论：单核 ARM Linux 3.8 + RTOS TS/RPMSG 排空极限为 **`38.38 Mbps`**（~3,650 包/秒），**`30 Mbps + N=30 GOP`** 留有 ~22% 余量为最优甜点档，已于 **`-r15`** 设为默认。
+
 ## 可选后续验证项
 
-- Linux 6.x `uvcvideo` 抽检、双模式 20 次电源循环 / 2 小时热稳耐久及 5 分钟循环录像（`-r9` 已由 `setting 6=2` 调整为 `setting 6=1`）跨窗覆盖验证。
+- 30 Mbps + `N=30`（`-r15` 正式卡）Windows 11 / OBS 实景预览与长时热稳验证、Linux 6.x `uvcvideo` 抽检、双模式 20 次电源循环 / 2 小时热稳耐久及 5 分钟循环录像跨窗覆盖验证。
 
 ---
 

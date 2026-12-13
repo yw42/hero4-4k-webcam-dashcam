@@ -6,7 +6,7 @@
 基于对 **GoPro HERO4 Black（HD4.02，原厂固件 `v05.00.00`）** 的 Ambarella A9 双核（RTOS + Linux 3.8）逆向分析与固件改造，使用**同一套 TF 刷机安全固件** + 自研内核/用户态 UVC 套件，实现两种可随时切换的工作模式：
 
 1. **行车记录仪模式（`hero4-mode=dashcam`）**：USB 通电自动开机 → 自动开启原生 **5 分钟循环录像** → 拔线/熄火持续 ≥3 秒自动停录封包并安全关机；纯电池手动开机零干扰，尊重手动按停。
-2. **4K30 零写卡免驱摄像头模式（`hero4-mode=webcam`）**：USB 通电自动开机 → 运行时动态武装 4K30 Wide 主编码器（`3840×2160 @ 29.97 fps`，H.264，8 Mbps）→ 经内存 TS 流直出 UVC 1.1 bulk，**全程零 SD 写入**；Windows 11 系统自带 `usbvideo.inf` 免驱即插即用（OBS 硬件解码实测 29.970 fps / 0 跳帧），直接拔 USB 线 3 秒安全关机。
+2. **4K30 零写卡免驱摄像头模式（`hero4-mode=webcam`）**：USB 通电自动开机 → 运行时动态武装 4K30 Wide 主编码器（`3840×2160 @ 29.97 fps`，H.264，**默认 30 Mbps + `N=30` 单 I 帧 GOP**）→ 经内核 Generic Netlink 直连至 UVC 1.1 bulk，**全程零 SD 写入**；Windows 11 系统自带 `usbvideo.inf` 免驱即插即用（OBS 硬件解码实测 29.970 fps / 0 跳帧），直接拔 USB 线 3 秒安全关机。
 
 > [!WARNING]
 > **免责声明与版权说明**
@@ -27,7 +27,7 @@
 | **macOS 实机验收** | ✅ 实测 `1d6b:0104` 单档 `3840×2160 @ 29.97 fps` 协商、300/300 帧 VideoToolbox 硬解零报错、4K 会话前后 SD 卡零写入比对通过 |
 | **无卡 USB 底层救砖** | ✅ 已在实体 Windows 11 主机经 Ambarella USB 底层模式（`4255:0009`）+ USB 以太网完成全 9 分区擦写与 SHA256 回读核验，约 3 分钟可恢复原厂系统（见 [docs/USB_RECOVERY_GUIDE.md](docs/USB_RECOVERY_GUIDE.md)） |
 
-> **关于 4K 码率上限的实机结论**：统一固件支持通过 SD 卡根目录可选文件 `hero4-bitrate`（`8`/`16`/`24`/`30`）切换实验码率档，但 A/B 实机测试证实原厂 RTOS `gpStream` 通道吞吐上限约为 **9.0–9.5 Mbps**（16 Mbps 档会降至 ~24 fps）。因此默认固定为最稳态的 **8 Mbps（`CSI 0x43=75`）**，详见 [docs/DECISIONS_AND_DEAD_ENDS.md](docs/DECISIONS_AND_DEAD_ENDS.md)。
+> **关于 4K 码率优化、GOP 调优与硬件上限**：此前 A/B 实测原厂 Linux 用户态中转进程 `gpStream`（`libgpipc.so` 硬编码 128 KiB Netlink 缓冲 + 每 513 包同步 `system()` 写 `/dev/kmsg`）吞吐上限仅为 **~9.0–9.5 Mbps**。现新版 `h4uvc` **直连内核 Generic Netlink `"streaming"`**（8 MiB 有效 `SO_RCVBUF`，彻底绕过 `gpStream` 与 UDP 环回，保留 `--gpstream` 回退），配合新版统一固件（`-gop30-br60`）在武装时将 4K30 GOP `N` 由 `15` 调为 `30`（彻底消除第 15 帧 528 KB 冗余非 IDR I 帧，同等 30 Mbps 下 IDR `+20%`、P 帧 `+13–14%`）。实机阶梯测试精准测出单核 ARM Linux 3.8 + RPMSG 端到端排空上限为 **`38.38 Mbps`**（45M/60M 会触发积压停流，见 H23）；**`30 Mbps + N=30`** 留有 ~22% CPU/IPC 安全余量，70 s 相机侧零丢包、USB 端到端 436/436 完整帧 VideoToolbox `3840×2160` 零报错硬解，现已作为 **`-r15` 默认档位（`CSI 0x43=78`）**（卡根可选 `hero4-bitrate` 覆盖为 `8`/`16`/`24`/`30`；旧版 `firmware-unified-20261212` 固件需设为 `8`），详见 [docs/DECISIONS_AND_DEAD_ENDS.md](docs/DECISIONS_AND_DEAD_ENDS.md)。
 
 ---
 

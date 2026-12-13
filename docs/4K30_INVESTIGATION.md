@@ -2,10 +2,10 @@
 > 下文原第 5 节和第 7 节记录的是 2026-10-13 早期独立的「开机无条件禁止 SD 写/擦除」实验方案。
 > 2026-12-12 已通过实机在片 PTB 与 RTOS 反汇编证实该无条件写门会锁死后续 TF 卡刷机与 `dashcam`（详见 [`TF_UPDATE_FAILURE_ROOT_CAUSE.md`](TF_UPDATE_FAILURE_ROOT_CAUSE.md)）。
 > 现已升级为**统一 TF-安全双模式固件**（默认构建 `scripts/patch_firmware.py firmware/UPDATE.zip build/firmware-unified-20261212`）：
-> - 双模式 ARM payload（`src/rtos4k/stream.c` + `gates.S`，1,308 字节，SHA-256 `e6c4f1a668bd11cabb20c2fc946cee5bd87e40635d0ead01182b65e3c59080c3`）链接至 RO+X `.text` 内的隔离 UART 测试槽位 `0x03a1c6a8..0x03a1cea0`，**保留原厂 `record_muxer_open`（`0x03a5f190..0x03a5fd8c`）完整不动**；
+> - 双模式 ARM payload（`src/rtos4k/stream.c` + `gates.S`，`-br16` 现为 1,392 字节，SHA-256 `2dd376d0211609668930c0c9262b9cee0d649704ef71dbb99f0afd00ed4713bf`；初版 1,308 字节 `e6c4f1a6…`）链接至 RO+X `.text` 内的隔离 UART 测试槽位 `0x03a1c6a8..0x03a1cea0`，**保留原厂 `record_muxer_open`（`0x03a5f190..0x03a5fd8c`）完整不动**；
 > - 易失模式标志 `g_4k_mode` 位于 RW `.data` 尾页全零未使用区 `0x040e4f00`，开机默认 `0`（TF 卡刷机、`dashcam`、拍照、删除全原厂执行）；
-> - 仅在 `hero4-mode=webcam` 下由 `webcam.sh` 发送 `CSI 0x43=75` 武装 RTOS，RTOS 热更新 RW `.data` 中的 4K30 Wide idle/8 Mbps 表项、锁存 `g_4k_mode=1`（同时开启全部 5 路 SD 写/擦除拒绝与 `0x03a60c34` 录像拒绝）并回发 `CSI 0x4d=13387` ACK；`webcam.sh` 与 `h4uvc --4k` 均做 fail-closed 核验，且修复了 `h4uvc --4k` 的 HTTP `200 {}` JSON 校验缺陷并补充 `/status` 回读核对。
-> - 新统一固件产物 `build/firmware-unified-20261212/UPDATE/camera_firmware.bin` SHA-256：`372a6d51d80b10f0da7ea60e26b24bdefdab25f80f33769126c67777f3155209`（离线校验全绿，**硬件状态仍为 NOT RUN**）。
+> - 仅在 `hero4-mode=webcam` 下由 `webcam.sh` 发送 `CSI 0x43=75`（`-br16` 支持 `75..78` 选档，默认 `75` = 8 Mbps）武装 RTOS，RTOS 热更新 RW `.data` 中的 4K30 Wide idle/码率表项、锁存 `g_4k_mode=1`（同时开启全部 5 路 SD 写/擦除拒绝与 `0x03a60c34` 录像拒绝）并回发 `CSI 0x4d=13387` ACK；`webcam.sh` 与 `h4uvc --4k` 均做 fail-closed 核验，且修复了 `h4uvc --4k` 的 HTTP `200 {}` JSON 校验缺陷并补充 `/status` 回读核对。
+> - **实机状态（2026-12-12 已验收通过）**：统一固件 `build/firmware-unified-20261212/`（`372a6d51…`）与多档码率统一固件 `build/firmware-unified-20261212-br16/`（`2542262d…`）均已实机刷入并通过阶段 1–4 核心验收（含二次 TF 刷机、macOS + Win11 A1–A5 10 分钟 17,985 帧零解码错及 OBS 实景预览；详见 `docs/AI_HANDOFF.md` 与 `docs/TEST_RESULTS.md`）。下文保留 2026-10-13 离线初版逆向记录作为历史档案。
 
 # USB 4K30：主码流实验实现与验证边界
 
@@ -148,7 +148,9 @@ TS 初始化 `0x03b652fc` 成功返回 **1**，而启动 `0x03b65494` 成功返�
 
 8 Mbps 是降低 IPC/Linux/USB 压力的实验值，画质低于原厂 60 Mbps 录像。
 
-**多档码率实机结论（2026-12-12，`-br16` 固件，已实机 A/B 结案）**：`hook_csi_deep_sleep` 接受 `0x4b..0x4e`，`arm_4k_mode(code)` 按档写入 `bitrate_4k30_std/pt`（`0x03eec55c` / `0x03eec580`）：`75→8 Mbps`（默认）、`76→16 Mbps`、`77→24 Mbps`、`78→30 Mbps`；其他值不武装、不改 RAM、不发 ACK。实机验证 16 Mbps 在未开 USB（`streaming=0`）且内核 `rmem_max=4 MiB` 下仍受原厂 `gpStream` ~9.0–9.5 Mbps / 24.1 fps 上限制约（丢包约 20%，开流即断），同固件切回 `8 Mbps`（`75`）立刻恢复正常（见 `docs/DECISIONS_AND_DEAD_ENDS.md` H22），因此默认与生产档位固定为 **8 Mbps**。
+**多档码率实机结论与方案 1 / 方案 2 优化（2026-12-12 / 2026-12-13）**：
+- **方案 1（`-r13` 直连内核 Netlink，16 / 24 / 30 Mbps 实机通过）**：2026-12-12 实机验证在走原厂 `gpStream` 时 16 Mbps 受 ~9.0–9.5 Mbps / 24.1 fps 上限制约（H22）；2026-12-13 反汇编原厂 `libgpipc.so`（`0xba0` 硬编码 128 KiB `SO_RCVBUF`）、`gpStream`（`0x9274`/`0x99ac` 每 513 包同步 `system()` 写 `/dev/kmsg`）与 Linux 内核 `virtio_rpmsg_bus`（`0x4028b914..0x4028bae8`，2 MiB RX 环 1,024×2,048 B）后，在 `-r13` 中通过 `src/h4uvc/gp_ipc.{h,c}` 实现 `h4uvc` 直连内核 Generic Netlink `"streaming"`（8 MiB 有效 `SO_RCVBUF`、64 包非阻塞排空、彻底绕过 `gpStream` 与 UDP 环回）。2026-12-13 在 `-br16` 固件上实机端到端通过 **16 / 24 / 30 Mbps** 全部三档零丢包与 Apple VideoToolbox `3840x2160` 100% 零报错硬解（30 Mbps 相机侧 70 s `2,100` 帧 `29.97–30.01 fps / 29.96–30.05 Mbps`，USB 15 s `432/432` 帧、14/14 严格 30 帧 GOP、最大单帧 `654.7 KB`、P 帧均值 `107.9 KB`）。
+- **方案 2（`-gop30-br60` + `-r14/-r15`，已实机验收定档）**：反汇编 `0x03a64318`（编码器配置）与 `0x03a62684`（复用器 EOG 计数）证实 4K30 entry 0（`0x03eec554`）的 `0x03eec578`/`0x03eec58c` 为标准/Protune GOP `N`（原厂 `15`，与 `0x03eec570 = 30` 相除得 `IdrInterval = 2`，每秒多出 1 个冗余非 IDR I 帧）。新版 `arm_4k_mode(code)` 在武装时将 `0x03eec578`/`0x03eec58c` 写入 `30`（`IdrInterval = 1`，1 IDR + 29 P 帧，保持原厂 CBR `0x03eec57c = 0`）。2026-12-13 实机验证：① **30 Mbps + `N=30`**：相机侧 70 s `2,100` 帧零丢包，USB `436/436` 帧（14/14 严格 30 帧 GOP）VideoToolbox 零报错硬解，第 15 帧 `528 KB` 冗余 I 帧彻底消除（`107 KB`），IDR `+20%`（`514→617 KB`）、P 帧 `+13–14%`（`~93→~105 KB`）；② **45 / 60 Mbps 摸顶（H23）**：精准测出单核 ARM Linux 3.8 + RTOS TS/RPMSG 排空物理上限为 **`38.38 Mbps`**（45M 实测 `25.64 fps / 38.38 Mbps` 并于 33 s 停流；60M 约 12 s 停流）。因此 `-r15` 已将默认档位定档为 **30 Mbps（`CSI 0x43=78`）**，并仅在 `webcam.sh` 中开放稳态档 `8/16/24/30`。
 PTS 网格允许丢帧和编码重排，**不证明持续达到 29.97 帧/秒**；必须另测实际解码帧数。
 Linux 输出缓冲至少 8 MiB，加上 PES、socket 和原厂服务，占用能否稳定落在设备内存预算内未知。
 
